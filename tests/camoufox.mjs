@@ -89,13 +89,16 @@ try{
   if(features.features.tabGroups){
     check('camoufox_groups_are_isolated_by_cookie_store',ga.groupId!==null&&gb.groupId!==null&&ga.groupId===ga2.groupId&&ga.groupId!==gb.groupId&&ga.container!==gb.container&&ga.groupLabel==='AI · Codex'&&gb.groupLabel==='AI · Codex');
   }else check('camoufox_skips_grouping_when_the_api_is_absent',groupTabs.every(tab=>tab.groupId===null));
+  await call(a,{action:'focus',pageId:groupA.pageId});
   await call(a,{action:'fill',pageId:groupA.pageId,selector:'#username',text:'overlay fixture'});
   const overlayState="(()=>{const host=document.querySelector('emao-overlay'); return host&&{closed:host.shadowRoot===null,passThrough:getComputedStyle(host).pointerEvents==='none'}})()";
-  check('camoufox_default_overlay_mounts_no_dom',await evaluate(a,groupA.pageId,overlayState)===null);
+  const stopped=await until(()=>evaluate(a,groupA.pageId,overlayState));
+  check('camoufox_default_keeps_stop_host_with_trajectory_off',stopped.closed&&stopped.passThrough&&features.settings.trajectory==='off');
+  await chrome({action:'test_trajectory',full:true});
+  await until(async()=>(await call(a,{action:'status'})).settings.trajectory==='full');
   await call(a,{action:'hover',pageId:groupA.pageId,selector:'#username',overlay:true});
   const mounted=await until(()=>call(a,{action:'evaluate',pageId:groupA.pageId,script:overlayState,overlay:true}).then(result=>result.result));
   check('camoufox_explicit_overlay_renders_closed_shadow_root',mounted.closed&&mounted.passThrough);
-  await call(a,{action:'focus',pageId:groupA.pageId});
   await call(a,{action:'hover',pageId:groupA.pageId,selector:'#login button',overlay:true});
   await evaluate(a,groupA.pageId,`()=>{
     const target=document.querySelector('#username');
@@ -115,6 +118,8 @@ try{
   const landed=JSON.parse(await evaluate(a,groupA.pageId,"document.querySelector('#username').dataset.pointerAtInput ?? 'null'"));
   assert.ok(landed?.trusted&&landed.distance<2&&landed.flying===0,JSON.stringify(landed));
   check('camoufox_native_input_starts_after_pointer_arrival',true,landed);
+  await chrome({action:'test_trajectory',full:false});
+  await until(async()=>(await call(a,{action:'status'})).settings.trajectory==='off');
   await call(a,{action:'close_page',pageId:groupA.pageId});
   await call(a,{action:'close_page',pageId:groupA2.pageId});
   await call(b,{action:'close_page',pageId:groupB.pageId});
