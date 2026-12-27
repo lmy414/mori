@@ -69,6 +69,7 @@ const stepShape = {
   button: z.enum(['left', 'middle', 'right', 'back', 'forward']).optional().describe('mouse button'), files: z.array(z.string()).optional().describe('local files'),
   mode: z.enum(['input', 'cdp', 'drop']).optional().describe('upload mode'), src: string('download URL'), filename: string('download filename'),
   saveAs: string('save path'), saveTo: string('save path'), timeout: number('timeout'), gone: flag('wait for absence'), checked: flag('checked state'),
+  observe: flag('open/new_page/navigate：false 时不附带当前观察'),
   accept: flag('accept dialog'), fullPage: flag('full page'), showOverlay: flag('show overlay'), double: flag('double click'), newTab: flag('new tab'),
   front: flag('foreground tab'), autoGroup: flag('auto group'), overlay: flag('visible pointer'), spend: flag('spend action'), costSummary: string('cost summary'), confirmId: string('confirmation ID'),
 };

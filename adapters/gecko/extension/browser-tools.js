@@ -339,6 +339,12 @@ globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction,
       return feedback(p,a,receipt,signal,scope,batchFeedback);
     }
     const result={pageId:p.id,ok:true,revision:revisions.get(p.tabId)||0};
+    if(a.action==='navigate'&&a.observe===false){
+      const frame=await browser.webNavigation.getFrame({tabId:p.tabId,frameId:0});
+      abort(signal);
+      if(!frame||navigating.has(p.tabId)||result.revision!==(revisions.get(p.tabId)||0))throw Error('STALE_TARGET：页面正在跳转。');
+      return {...result,navigated:true,observation:null,observationSkipped:true};
+    }
     return ['navigate','reload','wait'].includes(a.action)?feedback(p,{frameId:0},result,signal,scope,batchFeedback):result;
   }
   browser.webNavigation.onBeforeNavigate?.addListener(d=>{if(d.frameId===0)navigating.add(d.tabId);});

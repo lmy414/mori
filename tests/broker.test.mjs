@@ -200,7 +200,10 @@ test('an omitted pageId uses the page the task opened, not the active tab', asyn
   const snapshot = await requestAt(broker, { ...scope, action: 'snapshot' });
   assert.equal(snapshot.pageId, 'task-page');
   assert.equal(snapshot.pageSource, 'task');
-  assert.deepEqual(browser.seen.filter(entry => entry.action === 'snapshot'), [{ action: 'snapshot', pageId: 'task-page' }]);
+  // Opening a page also records the current observation, so the next call can be
+  // a plan instead of another lookup.
+  assert.ok(opened.observation && opened.observation.controls !== undefined, JSON.stringify(opened.observation));
+  assert.deepEqual(browser.seen.filter(entry => entry.action === 'snapshot').at(-1), { action: 'snapshot', pageId: 'task-page' });
 });
 
 test('an omitted pageId is refused when several tabs exist and the task has no page', async t => {

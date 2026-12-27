@@ -164,6 +164,10 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 | `screenshot` | 截取当前视口或整页，保存为本地文件并向 MCP 返回标准 `image` 内容 | `pageId`、`fullPage`、`saveAs` / `saveTo`、`showOverlay` |
 | `wait` | 等待文本或元素出现、消失，或等待指定毫秒数 | `pageId`、`text`、`selector`、`ref`、`gone`、`timeout` |
 
+### 导航后的页面观察
+
+`open`、`new_page` 和 `navigate` 默认附带一份紧凑观察，下一步可以直接调用 `run`。只需要导航结果时，传入 `observe: false`。配套扩展会跳过快照，返回 `observation: null` 和 `observationSkipped: true`，保留任务页绑定、文档检查和错误提示。旧扩展可能仍在本地读取页面，请同时更新两端。
+
 ### 交互与输入
 
 | 动作 | 说明 | 常用参数 |
