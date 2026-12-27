@@ -134,6 +134,12 @@ Chromium 返回 `features.sequences: 1` 时，已知多个字段及后续动作�
 
 局部核验目前支持 Chromium 主文档。其他适配器或旧扩展返回明确的能力错误，可继续使用普通单步操作。CLI 同样接收上述 JSON，例如 `mori call '<JSON>'`。需要测量时可单次添加 `diagnostics:true`，返回耗时，不包含额外页面正文。
 
+## Edge 能绑定，但列页和打开页面都超时
+
+`browsers` 和 `bind` 读取服务登记的浏览器信息。用 `list_pages` 验证扩展能否响应。若某一步卡住，可用同一任务的 `task_pause` 和 `paused: true` 暂停。新版 Chromium 扩展允许列页和任务暂停独立于页面脚本执行。
+
+看到 `ADAPTER_UNRESPONSIVE` 时，先检查窗口、冻结的标签页和原生弹窗。仍无法列页时，在扩展中重新连接。恢复后显式指定 `pageId`，用 `snapshot` 或 `result` 核对结果。已发出的写入可能生效，不要自动重试。
+
 ## 常见问题
 
 | 现象 | 处理方法 |

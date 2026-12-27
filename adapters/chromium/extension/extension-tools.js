@@ -1570,14 +1570,14 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
 // adapters/shared/overlay-controller.js
 var visualMessage = "emao_overlay_action";
 var pauseMessage = "emao_overlay_pause";
-function createOverlayController(api, adapter) {
+function createOverlayController(api, adapter, waitForBrowser = (work) => work()) {
   const chrome = typeof api.tabs.executeScript !== "function";
   const states = /* @__PURE__ */ new Map();
   const preferencesOf = (settings) => ({ trajectory: settings?.trajectory ?? "full", trajectoryExplicit: settings?.trajectoryExplicit === true });
   async function command(tabId, frameId, message, inject = false, signal, generation) {
     const cancelled = () => signal?.aborted || generation !== void 0 && states.get(tabId)?.generation !== generation;
     if (cancelled()) return false;
-    const send = () => api.tabs.sendMessage(tabId, { emaoOverlay: message }, { frameId });
+    const send = () => waitForBrowser(() => api.tabs.sendMessage(tabId, { emaoOverlay: message }, { frameId }), signal, "\u7B49\u5F85\u9875\u9762\u8F68\u8FF9", 4e3);
     try {
       return await send();
     } catch {
@@ -1585,7 +1585,7 @@ function createOverlayController(api, adapter) {
     if (!inject || cancelled()) return !cancelled();
     try {
       if (chrome) {
-        await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ["overlay.js"] });
+        await waitForBrowser(() => api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ["overlay.js"] }), signal, "\u52A0\u8F7D\u9875\u9762\u8F68\u8FF9", 4e3);
       } else {
         await api.tabs.executeScript(tabId, { frameId, matchAboutBlank: true, file: "overlay.js" });
       }
@@ -1605,7 +1605,7 @@ function createOverlayController(api, adapter) {
     return next;
   }
   async function allFrames(tabId, message) {
-    const frames = await api.webNavigation.getAllFrames({ tabId }).catch(() => null);
+    const frames = await waitForBrowser(() => api.webNavigation.getAllFrames({ tabId }).catch(() => null), void 0, "\u8BFB\u53D6\u8F68\u8FF9\u6846\u67B6", 4e3);
     await Promise.all((frames || [{ frameId: 0 }]).map(({ frameId }) => command(tabId, frameId, message)));
   }
   function disable(tabId) {
@@ -1727,7 +1727,7 @@ function createOverlayController(api, adapter) {
     signal?.addEventListener("abort", abort, { once: true });
     try {
       if (visual) {
-        if (drag || click || action === "wheel") visual.wait = (await api.tabs.get(tabId)).active;
+        if (drag || click || action === "wheel") visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, "\u8BFB\u53D6\u524D\u53F0\u6807\u7B7E\u9875")).active;
         const ready = draw(tabId, state, current, 0, visual);
         if (visual.wait && !await ready) throw Error("\u64CD\u4F5C\u5DF2\u53D6\u6D88\u3002");
         else void ready.catch(() => {

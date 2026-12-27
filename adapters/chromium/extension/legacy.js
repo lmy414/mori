@@ -1,3 +1,4 @@
+import { waitForBrowser } from './browser-wait.js';
 import { pageSnapshot, pageAct, pageSetFiles, pageDropFiles, pageRef } from './page.js';
 const PAUSED_ERROR='网页操作已被用户暂停，请等待用户恢复。';
 const debuggerController = globalThis.chrome && createDebuggerController(chrome, {
@@ -195,17 +196,17 @@ export function createDebuggerController(api, { onStateChanged } = {}) {
   // chrome.debugger：用于真实鼠标点击、按键、截图和设置文件。第一次需要时挂上，之后一直保持。
   async function cdp(tabId, method, params = {}, ms = 10000) {
     const signal = operationSignal;
-    if (startup && !pauseSet) await startup;
+    if (startup && !pauseSet) await waitForBrowser(() => startup, signal, '读取暂停状态');
     let retry = true;
     for (;;) {
       signal?.throwIfAborted();
       if (paused) throw Error(PAUSED_ERROR);
-      if (transition) { await transition; continue; }
+      if (transition) { await waitForBrowser(() => transition, signal, '等待调试器暂停或恢复'); continue; }
 
       const cached = attached.has(tabId);
       if (!cached) {
         const pause = latestPause;
-        await attach(tabId);
+        await waitForBrowser(() => attach(tabId), signal, '连接浏览器调试器');
         if (latestPause !== pause) {
           await latestPause;
           throw Error(PAUSED_ERROR);
