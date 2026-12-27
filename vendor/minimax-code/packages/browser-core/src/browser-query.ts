@@ -31,13 +31,10 @@ import { sanitizeDomElementSource } from './browser-dom-sanitize.js';
 import {
   invalidRowsField,
   parseRowsRequest,
-  ROWS_FILE_BUDGET,
-  ROWS_FILE_MAX_ROWS,
   ROWS_PAGE_BYTES,
   ROWS_SELECTOR_MISS_HINT,
   rowsExpression,
   rowsPage,
-  writeRowsFile,
   type RowsRead,
 } from './browser-query-rows.js';
 import { isBrowserOperationInterruption } from './operation-timeout.js';
@@ -277,10 +274,8 @@ export abstract class BrowserQuerySupport extends BrowserSnapshotSupport {
 
   /**
    * kind "rows": one record per row element, paged by row index. Every page is
-   * a fresh host-owned read under the current beta.browserReadV2 flag. A first
-   * page that cannot hold every row also spills up to ROWS_FILE_MAX_ROWS rows
-   * (and about ROWS_FILE_BUDGET characters) to a JSON file (`fullOutputPath`);
-   * continuation pages do not rewrite it.
+   * a fresh host-owned read under the current beta.browserReadV2 flag.
+   * Mori only returns the requested page. No other rows are stored on disk.
    */
   private async queryRows(
     session: SessionState,
@@ -324,24 +319,7 @@ export abstract class BrowserQuerySupport extends BrowserSnapshotSupport {
           'The row list is shorter than this offset, so it likely changed since the previous page. Read it again without offset and continue only with the nextOffset that read returns.',
       };
     }
-    const page = rowsPage(request, read);
-    if (request.offset !== 0 || page.nextOffset === undefined) return page;
-    try {
-      const everyRow = await evaluate<RowsRead>(
-        session,
-        rowsExpression(
-          request,
-          { end: ROWS_FILE_MAX_ROWS, budget: ROWS_FILE_BUDGET },
-          liveFormState,
-        ),
-      );
-      if (everyRow.invalidField !== undefined || everyRow.totalRows === 0) return page;
-      return { ...page, ...(await writeRowsFile(request, everyRow)) };
-    } catch (error) {
-      if (isBrowserOperationInterruption(error)) throw error;
-      // The inline page stays valid and pageable without the spill file.
-      return page;
-    }
+    return rowsPage(request, read);
   }
 
   /**

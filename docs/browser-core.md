@@ -29,6 +29,7 @@ npm run check
 | 文件 | 用途和改动 |
 | --- | --- |
 | `packages/browser-core/src/` | 取自 0.2.1 的 61 个源码文件。保留传输契约、语义快照、引用、动作检查、弹窗、写入记录和程序操作。排除普通脚本入口的 `browser-script-worker.ts`。 |
+| `browser-query.ts` | 通过 `nextOffset` 分页，只返回请求范围，避免把其他行写入临时文件。 |
 | `program/page-script.ts` | 计算原生标签名称时排除标签关联的控件，避免选项文字混入精确名称。 |
 | `program/ops.ts` | 输入和选择前检查遮挡。指针移动后核对节点、框架、位置与链接，阻止误点替换后的控件。 |
 | `packages/browser-core/test/browser-selector-diagnostics.test.ts` | 原件不变。用 `node:test` 和严格断言执行原测试。 |

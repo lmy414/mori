@@ -29,6 +29,7 @@ The [manifest](../../vendor/minimax-code/core.json) pins [the upstream revision]
 | File | Scope |
 | --- | --- |
 | `packages/browser-core/src/` | 61 source files from 0.2.1, including transport contracts, semantic snapshots, refs, actionability, dialogs, write ledger and program ops. Excludes the ordinary script worker `browser-script-worker.ts`. |
+| `browser-query.ts` | Return the requested rows and `nextOffset` without copying additional rows to disk. |
 | `program/page-script.ts` | Exclude the labelled control from native label text so option text cannot break exact matches. |
 | `program/ops.ts` | Check obstruction before input and selection. Recheck node, frame, position and link after pointer motion. |
 | `packages/browser-core/test/browser-selector-diagnostics.test.ts` | Unchanged selector tests run with a strict `node:test` adapter. |

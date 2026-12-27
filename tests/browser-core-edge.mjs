@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { chromium } from 'playwright-core';
 import '../scripts/build-browser-core.mjs';
 
@@ -153,6 +156,25 @@ try {
   assert.equal(await read(css('#status'), 'text'), 'Ari Cole east bay in stock');
   assert.deepEqual((await run('readAll', { target: css('#items li'), fields: { name: { what: 'text' } } })).rows,
     [{ name: 'Quartz' }, { name: 'Pearl' }]);
+  const temp = await mkdtemp(path.join(tmpdir(), 'mori-rows-'));
+  const original = new Map(['TEMP', 'TMP', 'TMPDIR'].map(key => [key, process.env[key]]));
+  try {
+    for (const key of original.keys()) process.env[key] = temp;
+    const request = { target: css('#items li'), fields: { name: 'text' }, limit: 1 };
+    const first = await run('rows', request);
+    assert.deepEqual(first.rows, [{ name: 'Quartz' }]);
+    assert.equal(first.totalRows, 2);
+    assert.equal(first.nextOffset, 1);
+    const second = await run('rows', { ...request, offset: first.nextOffset });
+    assert.deepEqual(second.rows, [{ name: 'Pearl' }]);
+    assert.deepEqual(await readdir(temp), [], 'paged reads must not spill private rows to disk');
+  } finally {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(temp, { recursive: true, force: true });
+  }
   await click(button('Next'));
   await wait('Jade');
   assert.equal(await read(css('#items li'), 'text'), 'Jade');
