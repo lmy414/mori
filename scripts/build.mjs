@@ -18,6 +18,8 @@ const sharedAssets = ['panel.html', 'panel.css', 'sidebar.html', 'sidebar.css', 
   'sidebar-transcript.css', 'sidebar-attachments.css', 'options.html', 'options.css', 'mori.css', 'fold.svg'];
 const licenses = ['marked', 'highlight.js'];
 
+await import('./build-chromium-transport.mjs');
+
 const tone = path.join(shared, 'tone');
 const hashes = JSON.parse(await fs.readFile(path.join(tone, 'sha256.json'), 'utf8'));
 for (const [file, hash] of Object.entries(hashes)) {

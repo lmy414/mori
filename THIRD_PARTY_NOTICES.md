@@ -31,6 +31,10 @@ The Node Worker loads `quickjs-emscripten` 0.31.0 from npm. Its [two MIT notices
 - `@medv/finder` (MIT) generates unique CSS selectors for the web element picker. Its license is in `vendor/finder-LICENSE.txt`.
 - `extract-zip` (BSD-2-Clause) extracts verified Windows ACP distributions on the local host.
 
+### [MiniMax Code CoreTransport](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/tui/src/runtime/browser/headless-chrome-provider.ts#L1605-L1692)
+
+Copyright (c) 2026 MiniMax Code. Mori uses the [original class](vendor/minimax-code/excerpts/CoreTransport.ts) and supplies its own extension connection. See the [source map and hashes](vendor/minimax-code/transport.json) and [MIT license](vendor/minimax-code/LICENSE). The host module includes the license and notices. The extension contains only Mori's transport adapter.
+
 ## Build & Test Dependencies
 
 - `esbuild`, `web-ext`, `playwright-core`, `react`, `react-dom`, and `draft-js` are used only during local builds, linting, or regression tests and are not shipped inside browser extension packages.

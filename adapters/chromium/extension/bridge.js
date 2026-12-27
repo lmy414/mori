@@ -1,3 +1,4 @@
+import { createPageTransport } from './browser-transport.js';
 import { waitForBrowser } from './browser-wait.js';
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen, describeShot } from './legacy.js';
 import { bridgeRevision, compatiblePeer, compatibilityWarning, tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences, createHoverListenerCache } from './extension-tools.js';
@@ -15,13 +16,16 @@ function traceLatency(stage, details = {}) {
   globalThis.__EMAO_LATENCY_DIAGNOSTICS__?.push({ stage, at: performance.now(), ...details });
 }
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
-const metadata = { bridgeRevision, adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
+const metadata = { bridgeRevision, extensionId: chrome.runtime.id, adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
 const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter, waitForBrowser);
 const settingsStore = createSettingsStore(chrome, adapter);
 // Chromium exposes a single identity, so every page belongs to the same scope.
 const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
 installWorkspaceTabs(chrome, groups, taskTabs);
-const features = { tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
+const pageTransport = createPageTransport({
+  api: chrome, lookup: target, attach: tabId => cdp(tabId, 'Page.enable'), isPaused, taskTabs
+});
+const features = { browserTransport: 1, tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
 const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
 let socket, hostMismatch = false, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
 // Stage reporting: the host must be able to tell a refusal that happened before
@@ -119,6 +123,7 @@ globalThis.emaoBrowserStateChanged = () => {
   syncMenus();
   badge();
   if (isPaused()) {
+    pageTransport.takeover();
     for (const c of running.values()) c.abort();
     void overlay.pauseAll().catch(() => {});
   }
@@ -148,10 +153,18 @@ async function connect() {
         broadcastConnection(true);
       } catch (error) { lastError = error.message; ws.close(); }
     };
+    let transportReady = false;
     ws.onmessage = event => {
       let m; try { m = JSON.parse(event.data); } catch { return; }
       if (m.type === 'ready') {
-        if (socket === ws) hostMismatch = !compatiblePeer(metadata.version, m);
+        if (socket === ws) {
+          hostMismatch = !compatiblePeer(metadata.version, m);
+          transportReady = !hostMismatch;
+        }
+        return;
+      }
+      if (m.type === 'core') {
+        if (socket === ws && transportReady) void pageTransport.handle(ws, m);
         return;
       }
       if (m.type === 'cancel') { running.get(m.id)?.abort(); return; }
@@ -178,6 +191,7 @@ async function connect() {
       // Tab inventory and task takeover never use the active page script,
       // debugger signal or dispatch trace. Do not queue them behind those.
       if (['list_pages', 'tabs', 'task_pause'].includes(m.args?.action)) {
+        if (m.args.action === 'task_pause' && m.args.paused === true) pageTransport.takeover(m.args);
         void (async () => {
           try {
             const result = m.args.action === 'task_pause'
@@ -207,7 +221,7 @@ async function connect() {
         finally { dispatchTrace = undefined; running.delete(m.id); setSignal(undefined); activeSignal=undefined; }
       }); queue = task;
     };
-    ws.onclose = () => { clearTimeout(timeout); connecting = false; if (socket === ws) socket = undefined; for (const c of running.values()) c.abort(); badge(); broadcastConnection(false); setTimeout(connect, 1500); };
+    ws.onclose = () => { pageTransport.disconnect(ws); clearTimeout(timeout); connecting = false; if (socket === ws) socket = undefined; for (const c of running.values()) c.abort(); badge(); broadcastConnection(false); setTimeout(connect, 1500); };
     ws.onerror = () => { lastError = tr('浏览器服务连接中断'); };
   } catch (e) { connecting = false; socket = undefined; lastError = e.message; badge(); setTimeout(connect, 3000); }
 }
@@ -268,6 +282,7 @@ chrome.webNavigation.onCommitted.addListener(d => { if (d.frameId === 0) pointer
 for (const e of [chrome.webNavigation.onCommitted, chrome.webNavigation.onHistoryStateUpdated, chrome.webNavigation.onReferenceFragmentUpdated]) e.addListener(d => { if (d.frameId === 0) { navigating.delete(d.tabId); revisions.set(d.tabId, (revisions.get(d.tabId) || 0) + 1); hoverListenerCache.invalidate(d.tabId); } });
 chrome.tabs.onRemoved.addListener(id => { revisions.delete(id); contexts.delete(id); navigating.delete(id); pointerNeedsMove.delete(id); hoverListenerCache.invalidate(id); });
 chrome.debugger.onEvent.addListener((source, method, params) => {
+  if (source.sessionId) return; // Child context IDs are scoped to the Browser Core session.
   if (method === 'Runtime.executionContextCreated') { const list = contexts.get(source.tabId) || new Map(); list.set(params.context.id, params.context); contexts.set(source.tabId, list); }
   if (method === 'Runtime.executionContextDestroyed') contexts.get(source.tabId)?.delete(params.executionContextId);
   if (method === 'Runtime.executionContextsCleared') contexts.delete(source.tabId);

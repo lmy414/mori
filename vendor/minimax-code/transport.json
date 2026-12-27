@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/MiniMax-AI/minimax-code",
+  "commit": "83d6ef829e74471eef2ab0adfac9fad361c71967",
+  "excerpts": {
+    "excerpts/CoreTransport.ts": {
+      "path": "packages/tui/src/runtime/browser/headless-chrome-provider.ts",
+      "lines": [
+        1605,
+        1692
+      ],
+      "gitBlob": "eac5bf9c52a288d1b9bf3f0e2e6aae7f966d2610"
+    }
+  },
+  "sha256": {
+    "LICENSE": "28bb5c2948742f9f8d27ed84882844d09dff07cb5df64f20729875e8582a18ea",
+    "LICENSE-STATUS.md": "8aa32b807dd5bae4e8fb94c5de96ed91bb1e2d84b81c4a66ecd7cbfd9d4edc37",
+    "NOTICE": "82db0bb4f3d22f7438964afb4ce7458e533d4a81f5cf307de0c44a3a29acdaf7",
+    "THIRD_PARTY_NOTICES.md": "76cf1e90976f76b8fb04ed31a3ae3c96e75a349d962f3b8ce7c3cc914554704f",
+    "packages/tui/THIRD_PARTY_NOTICES.md": "d71d76565e9a8ed36d914a35980efa5516e644c92f46873b3395afa49a6baca1",
+    "excerpts/CoreTransport.ts": "0161745d2a6612bdbe348bb7857a4d729892c2232a28138c0811fe55d9d02407"
+  }
+}

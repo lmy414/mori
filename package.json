@@ -76,6 +76,8 @@
     "test:trial-exit": "node tests/trial-exit.mjs",
     "test:isolated-trial": "node tests/isolated-trial.mjs",
     "trial:isolated": "node scripts/isolated-trial.mjs",
+    "test:chromium-transport": "node --test tests/chromium-transport.test.mjs",
+    "test:chromium-transport-browser": "node tests/chromium-transport-browser.mjs",
     "test:chromium-latency": "node tests/chromium-latency.mjs",
     "test:chromium-latency-round2": "node tests/chromium-latency-round2.mjs",
     "test:firefox": "node tests/firefox.mjs",
