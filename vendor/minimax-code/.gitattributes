@@ -1,0 +1,7 @@
+# Match the byte content of the upstream Git objects on Windows.
+packages/** -text linguist-vendored
+excerpts/** -text linguist-vendored
+/LICENSE -text
+/NOTICE -text
+/LICENSE-STATUS.md -text
+/THIRD_PARTY_NOTICES.md -text
