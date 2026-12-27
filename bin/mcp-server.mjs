@@ -57,7 +57,7 @@ const planNodeSchema = z.lazy(() => z.union([
 const planSchema = z.strictObject({ version: z.literal(1), timeoutMs: z.number().int().min(100).max(60000).optional(), steps: z.array(planNodeSchema).min(1) });
 
 const stepShape = {
-  pageId: string('page ID'), revision: number('revision'), ref: string('element ref'), selector: string('CSS selector'),
+  pageId: string('page ID'), revision: number('revision'), ref: string('current observe or snapshot ref'), selector: string('CSS selector'),
   index: number('match index'), frameId: number('frame ID'), frameRef: string('iframe ref'), frame: string('iframe selector'),
   role: string('ARIA role'), name: string('exact accessible name'), query: string('search text'), text: string('text/value'),
   url: string('URL'), key: string('key chord'), script: string('JavaScript'),
@@ -95,7 +95,7 @@ const inputSchema = z.strictObject({
   action: z.enum(actionNames),
   browserId: string('浏览器身份，默认绑定时可省略'),
   ...stepShape,
-  operations: z.array(operationSchema).min(1).max(MAX_BATCH_STEPS).optional().describe('Same-page actions, ending with optional snapshot.'),
+  operations: z.array(operationSchema).min(1).max(MAX_BATCH_STEPS).optional().describe('Known same-page steps by exact name or ref. Example: [{"action":"fill","name":"Title","text":"Draft"},{"action":"click","name":"Save"}]. Optional final snapshot.'),
   steps: z.array(stepSchema).min(1).max(MAX_BATCH_STEPS).optional().describe(`Serial actions, 1-${MAX_BATCH_STEPS} steps.`),
   taskId: string('task ID'), keepPageIds: z.array(z.string()).optional().describe('pages to keep'), waiting: flag('waiting for user'), paused: flag('pause task'),
   operationId: string('idempotent run ID'), observationId: string('bound observation'), baseline: string('"last", "none" or observationId'),
@@ -128,7 +128,7 @@ export async function runMcpServer() {
 
   server.registerTool('emao_browser', {
     title: 'Mori',
-    description: '操作已连接浏览器。browserId 在单浏览器或已绑定时可省略。pageId 也可省略：宿主使用当前任务页（最近一次 open 或上一步操作过的页面），不必先 list_pages；有多个标签页而任务还没有页面时必须先 open 或指定 pageId，宿主不会替你猜页面。open/navigate 之后直接 snapshot/observe/click 即可。使用返回的 ref 或精确 role/name。本机程序接口：observe 返回带短 ref 的语义观察（可 viewport/within/分页，baseline 差量）；run 提交一次 version:1 的数据计划（action/if/foreach/waitFor/assert/extract，operationId 幂等），已知步骤在本机执行，只在需要用户决定时停；result 只读回读本任务最新状态与差量。旧的 sequence/batch 保持不变：已知连续的同页表单操作用 sequence，跨页或其它特殊动作使用 batch。根据 observation 继续，遇到 STALE_REF/STALE_TARGET 重新观察，禁止重放已执行动作。open 默认复用任务页；task_end 保留 keepPageIds。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
+    description: '操作已连接的浏览器。用户已明确给出当前页的控件名称时，直接用精确 name 或 role+name 操作，扩展会核验目标唯一。单步用 click、fill 等，同页已知多步优先一次 sequence，operations 按顺序列出动作，可在末尾加 snapshot。先看返回的 observation、alerts 和回执，信息足够就答复。单浏览器或已绑定时省略 browserId，单页或已有任务页时省略 pageId，无需先 status、browsers、list_pages。多页且没有任务页时先 list_pages 选定 pageId，不能猜测。目标未知先 observe，当前观察的 ref 可直接操作。open 和 navigate 默认附观察。复杂条件用 run，传 operationId 和 plan {version:1,steps:[...]}，result 只读回执。跨页用 batch。遇到 STALE_REF 或 STALE_TARGET 重新观察并核实，禁止重放已执行动作。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
     inputSchema,
   }, async ({ action, browserId, ...params }, extra) => {
     const sessionId = sessionIdFor(extra);

@@ -22,6 +22,41 @@ async function adapter(b, onRequest = a => ({ action: a.action }), id = `chromiu
   socket.on('message', async raw => { const m=JSON.parse(raw); if(m.type==='request'){ const result = await onRequest(m.args,m,socket);if(result!==undefined&&socket.readyState===1)socket.send(JSON.stringify({type:'result',id:m.id,ok:true,result})); } });
   socket.send(JSON.stringify({type:'hello',browserId:id,name:'fixture',state:{paused:false,features}}));await ready;return {id,socket};
 }
+test('short refs are bound to the latest task, frame and page before inspection or writing', async t => {
+  const { broker } = await setup(t);
+  const sent = [];
+  const browser = await adapter(broker, a => {
+    if (a.action === 'snapshot') return { pageId: a.pageId, frameId: a.frameId ?? 0, revision: 3,
+      controls: [{ ref: 'doc-e8', role: 'button', name: 'Save', states: { visible: true } }] };
+    sent.push(a);
+    if (a.action === 'inspect_target') return { name: 'Save', ref: a.ref, url: 'https://example.com/' };
+    return { pageId: a.pageId, revision: 3 };
+  }, undefined, { localConditions: 1 });
+  const call = a => requestAt(broker, { browserId: browser.id, sessionId: 's', taskId: 'one', pageId: 'p', ...a });
+  const obs = await call({ action: 'observe' });
+  const ref = obs.controls[0].ref;
+  const other = await call({ action: 'observe', taskId: 'two' });
+  assert.notEqual(other.controls[0].ref, ref);
+  for (const wrong of [{ pageId: 'q' }, { sessionId: 'other' }, { taskId: 'two' }, { frameId: 1 },
+    { frame: 'iframe' }, { revision: 4 }, { observationId: other.observationId }, { ref: 'e9999' }]) {
+    await assert.rejects(call({ action: 'click', ref, ...wrong }), /STALE_REF/);
+  }
+  assert.deepEqual(sent, []);
+  await call({ action: 'click', ref, observationId: obs.observationId });
+  assert.deepEqual(sent.map(a => [a.action, a.ref, a.revision]), [
+    ['inspect_target', 'doc-e8', 3], ['click', 'doc-e8', 3],
+  ]);
+  const newer = await call({ action: 'observe', baseline: 'none' });
+  assert.equal(newer.controls[0].ref, ref);
+  await assert.rejects(call({ action: 'click', ref, observationId: obs.observationId }), /STALE_REF/);
+  assert.equal(sent.length, 2);
+  await call({ action: 'check_state', condition: { ref, state: 'ready' }, revision: 3 });
+  assert.equal(sent.at(-1).condition.ref, 'doc-e8');
+  await call({ action: 'fill', revision: 3, ref, text: 'local', guard: { after: { ref, state: 'value', text: 'local' } } });
+  assert.equal(sent.at(-1).ref, 'doc-e8');
+  assert.equal(sent.at(-1).guard.after.ref, 'doc-e8');
+});
+
 test('authentication rejects HTTP and WebSocket requests from unrelated pages',async t=>{
   const {broker:b}=await setup(t);
   const response=await fetch(`http://127.0.0.1:${b.port}/health`);assert.equal(response.status,403);

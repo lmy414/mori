@@ -25,7 +25,9 @@ Returns the observation version (`observationId`, `sequence`, `revision`, `docum
 - No full DOM, hidden inputs or sensitive field values: password, token and card fields report `sensitive: true` without a value.
 - First frame, navigation, missing baseline, viewport or scope changes, and a delta that is not smaller than the full result all fall back to a full observation with `diff.reason`.
 - An unchanged page returns an empty delta with `diff.unchanged: true`.
-- Navigation revision and observation sequence are separate; an element that changed identity never reuses an old short ref.
+- Navigation revision and observation sequence are separate. A change of element identity retires the old short ref.
+
+Use a short ref from the latest observation directly in `click`, `fill` or a same-page `sequence`. This saves a second `snapshot`. The browser, session, task, page and frame must all match. For a child frame, pass the observed `frameId`. For a single action, include `observationId` to require that exact version. If pagination, filtering or navigation removed the target from the latest observation, expect `STALE_REF`. Check the current state and completed actions before continuing. Treat refs as opaque and discard them on reconnection.
 
 Compact observations list visible controls only. Check `inViewport` for on-screen visibility. When attached compact feedback sets `visibleByDefault: true`, a missing `states.visible` means true. Explicit `snapshot` calls retain the original fields. The outline includes up to 24 landmarks and headings. A delta includes the outline only if it changed. Check `alerts` and pagination hints.
 
