@@ -29,9 +29,10 @@ The [manifest](../../vendor/minimax-code/core.json) pins [the upstream revision]
 | File | Scope |
 | --- | --- |
 | `packages/browser-core/src/` | 61 source files from 0.2.1, including transport contracts, semantic snapshots, refs, actionability, dialogs, write ledger and program ops. Excludes the ordinary script worker `browser-script-worker.ts`. |
+| `program/types.ts`, `browser-extended-actions.ts` | Preserve explicit label selection and filter unavailable options in programs. Strings still prefer values. |
 | `browser-query.ts` | Return the requested rows and `nextOffset` without copying additional rows to disk. |
-| `program/page-script.ts` | Exclude the labelled control from native label text so option text cannot break exact matches. |
-| `program/ops.ts` | Check obstruction before input and selection. Recheck node, frame, position and link after pointer motion. |
+| `program/page-script.ts` | Exclude the labelled control from native label text so option text cannot break exact matches. Preview choices without mutation. |
+| `program/ops.ts` | Check obstruction before input and selection. Recheck node, frame, position and link after pointer motion. Poll only for missing options, then select once on the pinned node. |
 | `packages/browser-core/test/browser-selector-diagnostics.test.ts` | Unchanged selector tests run with a strict `node:test` adapter. |
 | `scripts/build-browser-core.mjs` | Select lines 39–51, 76 and 1274–1317 of `browser-script.ts` for deadlines and cleanup. Disable ordinary scripts. |
 | `src/browser-use/core.mjs` | Mori page binding and permission gate. Tab routing follows `executeProgramOp` from upstream `packages/tui/src/runtime/browser/headless-chrome-provider.ts`. |

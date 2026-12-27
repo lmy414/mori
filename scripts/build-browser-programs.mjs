@@ -7,7 +7,8 @@ import snapshot from '../vendor/minimax-code/programs.json' with { type: 'json' 
 const root = new URL('../', import.meta.url);
 const upstream = new URL('vendor/minimax-code/', root);
 const contract = 'packages/agent-tools/src/desktop/local-browser-program.ts';
-for (const [file, expected] of Object.entries(snapshot.sha256)) {
+for (const [file, original] of Object.entries(snapshot.sha256)) {
+  const expected = snapshot.localSha256[file] ?? original;
   const bytes = await readFile(new URL(file, upstream));
   if (createHash('sha256').update(bytes).digest('hex') !== expected) {
     throw Error(`MiniMax Code ${snapshot.commit} integrity check failed for ${file}`);
