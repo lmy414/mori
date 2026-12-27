@@ -175,3 +175,117 @@ test('spend confirmations expire after 60 seconds and coordinate spending requir
   await assert.rejects(requestAt(broker, { ...click, confirmId }), { code: 'CONFIRM_EXPIRED' });
   assert.equal(dispatched, 0);
 });
+
+// --- the task's current page -------------------------------------------------
+// An omitted pageId may only resolve to the task's own bound page or to a
+// browser with a single page. Anything else is a refusal, never a silent pick.
+async function pagesAdapter(b, pages, activePageId, onAction) {
+  const seen = [];
+  const browser = await adapter(b, args => {
+    if (args.action === 'list_pages') return { pages, activePageId, features: { implicitTargets: 1 } };
+    seen.push({ action: args.action, pageId: args.pageId });
+    return onAction?.(args) ?? { pageId: args.pageId, revision: 1, controls: [] };
+  }, undefined, { implicitTargets: 1 });
+  return { ...browser, seen };
+}
+const page = (id, revision = 1) => ({ id, title: id, url: `http://127.0.0.1/${id}`, revision });
+
+test('an omitted pageId uses the page the task opened, not the active tab', async t => {
+  const { broker } = await setup(t);
+  const pages = [page('blank'), page('task-page')];
+  const browser = await pagesAdapter(broker, pages, 'blank', args => args.action === 'open' ? { pageId: 'task-page', url: 'http://127.0.0.1/task-page', revision: 1 } : undefined);
+  const scope = { browserId: browser.id, sessionId: 'chat', taskId: 'reading' };
+  const opened = await requestAt(broker, { ...scope, action: 'open', url: 'http://127.0.0.1/task-page', newTab: true });
+  assert.equal(opened.pageId, 'task-page');
+  const snapshot = await requestAt(broker, { ...scope, action: 'snapshot' });
+  assert.equal(snapshot.pageId, 'task-page');
+  assert.equal(snapshot.pageSource, 'task');
+  assert.deepEqual(browser.seen.filter(entry => entry.action === 'snapshot'), [{ action: 'snapshot', pageId: 'task-page' }]);
+});
+
+test('an omitted pageId is refused when several tabs exist and the task has no page', async t => {
+  const { broker } = await setup(t);
+  const browser = await pagesAdapter(broker, [page('one'), page('two')], 'one');
+  const scope = { browserId: browser.id, sessionId: 'chat', taskId: 'reading' };
+  await assert.rejects(requestAt(broker, { ...scope, action: 'snapshot' }), /EXPLICIT_TARGET_REQUIRED：有 2 个标签页/);
+  assert.deepEqual(browser.seen, []);
+  // A single tab is not ambiguous.
+  const single = await pagesAdapter(broker, [page('only')], 'only');
+  const result = await requestAt(broker, { browserId: single.id, sessionId: 'chat', taskId: 'other', action: 'snapshot' });
+  assert.equal(result.pageId, 'only');
+  assert.equal(result.pageSource, 'single');
+});
+
+test('parallel tasks keep their own current page and an explicit target always wins', async t => {
+  const { broker } = await setup(t);
+  const pages = [page('a'), page('b')];
+  const browser = await pagesAdapter(broker, pages, 'a', args => args.action === 'open' ? { pageId: args.url.endsWith('/b') ? 'b' : 'a', url: args.url, revision: 1 } : undefined);
+  const first = { browserId: browser.id, sessionId: 'chat-one', taskId: 'reading' };
+  const second = { browserId: browser.id, sessionId: 'chat-two', taskId: 'writing' };
+  await requestAt(broker, { ...first, action: 'open', url: 'http://127.0.0.1/a', newTab: true });
+  await requestAt(broker, { ...second, action: 'open', url: 'http://127.0.0.1/b', newTab: true });
+  assert.equal((await requestAt(broker, { ...first, action: 'snapshot' })).pageId, 'a');
+  assert.equal((await requestAt(broker, { ...second, action: 'snapshot' })).pageId, 'b');
+  // An explicit target is used as given and becomes this task's page.
+  const explicit = await requestAt(broker, { ...first, action: 'snapshot', pageId: 'b' });
+  assert.equal(explicit.pageId, 'b');
+  assert.equal((await requestAt(broker, { ...first, action: 'snapshot' })).pageId, 'b');
+});
+
+test('a closed task page is never replaced by another page', async t => {
+  const { broker } = await setup(t);
+  let pages = [page('task-page'), page('other')];
+  const browser = await adapter(broker, args => {
+    if (args.action === 'list_pages') return { pages, activePageId: 'other', features: { implicitTargets: 1 } };
+    if (args.action === 'open') return { pageId: 'task-page', url: args.url, revision: 1 };
+    if (args.action === 'close_page') { pages = pages.filter(item => item.id !== args.pageId); return { pageId: args.pageId, closed: true }; }
+    return { pageId: args.pageId, revision: 1, controls: [] };
+  }, undefined, { implicitTargets: 1 });
+  const scope = { browserId: browser.id, sessionId: 'chat', taskId: 'reading' };
+  await requestAt(broker, { ...scope, action: 'open', url: 'http://127.0.0.1/task-page', newTab: true });
+  assert.equal((await requestAt(broker, { ...scope, action: 'snapshot' })).pageId, 'task-page');
+  // The page disappears behind the task's back: the binding must not slide to
+  // the remaining tab.
+  pages = [page('other')];
+  await assert.rejects(requestAt(broker, { ...scope, action: 'snapshot' }), /EXPLICIT_TARGET_REQUIRED：当前任务页 task-page 已关闭/);
+  await assert.rejects(requestAt(broker, { ...scope, action: 'fill', selector: 'input', text: 'retry' }), /EXPLICIT_TARGET_REQUIRED/);
+  // An explicit target still works and becomes the task's page again.
+  assert.equal((await requestAt(broker, { ...scope, action: 'snapshot', pageId: 'other' })).pageId, 'other');
+  assert.equal((await requestAt(broker, { ...scope, action: 'snapshot' })).pageId, 'other');
+});
+
+test('closing the task page or ending the task forgets the binding', async t => {
+  const { broker } = await setup(t);
+  const pages = [page('task-page'), page('other')];
+  const browser = await pagesAdapter(broker, pages, 'other', args => {
+    if (args.action === 'open') return { pageId: 'task-page', url: args.url, revision: 1 };
+    if (args.action === 'close_page') return { pageId: args.pageId, closed: true };
+    if (args.action === 'task_end') return { ended: true };
+    return { pageId: args.pageId, revision: 1, controls: [] };
+  });
+  const scope = { browserId: browser.id, sessionId: 'chat', taskId: 'reading' };
+  await requestAt(broker, { ...scope, action: 'open', url: 'http://127.0.0.1/task-page', newTab: true });
+  await requestAt(broker, { ...scope, action: 'close_page', pageId: 'task-page' });
+  await assert.rejects(requestAt(broker, { ...scope, action: 'snapshot' }), /EXPLICIT_TARGET_REQUIRED：当前任务页 task-page 已关闭/);
+  await requestAt(broker, { ...scope, action: 'open', url: 'http://127.0.0.1/task-page', newTab: true });
+  await requestAt(broker, { ...scope, action: 'task_end' });
+  await assert.rejects(requestAt(broker, { ...scope, action: 'snapshot' }), /EXPLICIT_TARGET_REQUIRED：有 2 个标签页/);
+});
+
+test('a reconnect forgets the task page instead of reusing a stale binding', async t => {
+  const { broker } = await setup(t);
+  const pages = [page('task-page'), page('other')];
+  const first = await pagesAdapter(broker, pages, 'other', args => args.action === 'open' ? { pageId: 'task-page', url: args.url, revision: 1 } : undefined);
+  const scope = { browserId: first.id, sessionId: 'chat', taskId: 'reading' };
+  await requestAt(broker, { ...scope, action: 'open', url: 'http://127.0.0.1/task-page', newTab: true });
+  assert.equal((await requestAt(broker, { ...scope, action: 'snapshot' })).pageId, 'task-page');
+  first.socket.close();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  // The same identity comes back with new page ids.
+  const again = await adapter(broker, args => args.action === 'list_pages'
+    ? { pages: [page('new-task-page'), page('other')], activePageId: 'other', features: { implicitTargets: 1 } }
+    : { pageId: args.pageId, revision: 1, controls: [] }, first.id, { implicitTargets: 1 });
+  await assert.rejects(requestAt(broker, { ...scope, action: 'snapshot' }), /EXPLICIT_TARGET_REQUIRED：有 2 个标签页/);
+  assert.equal((await requestAt(broker, { ...scope, action: 'snapshot', pageId: 'new-task-page' })).pageId, 'new-task-page');
+  again.socket.close();
+});

@@ -62,6 +62,7 @@ async function executePlan(sessionId, params) {
     try {
       const result = await session.client.callTool({ name: 'emao_browser', arguments: args }, undefined, { signal: controller.signal, timeout: 90000 });
       record.isError = !!result.isError;
+      record.bytes = Buffer.byteLength(JSON.stringify(result));
       if (result.isError) throw Error(result.content[0].text);
       const value = result.structuredContent;
       Object.assign(record, { status: value.status, completed: value.completed?.length, stop: value.stopped, pageId: value.pageId });
@@ -73,6 +74,11 @@ async function executePlan(sessionId, params) {
     }
   }
   try {
+    // One unmodified tool request per panel turn. Do not preselect a page.
+    if (plan.request) {
+      report.results.push(await call(plan.request));
+      return { stopReason: 'end_turn' };
+    }
     if (plan.discovery) {
       const inventory = await call({ action: 'browsers' });
       assert.equal(inventory.browsers.length, 1);

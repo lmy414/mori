@@ -123,7 +123,7 @@ export async function runMcpServer() {
 
   server.registerTool('emao_browser', {
     title: 'Mori',
-    description: '操作已连接浏览器。单浏览器或已有绑定时直接 snapshot（省略 browserId/pageId 使用当前活动页），无需先 browsers/list_pages。使用返回的 ref 或精确 role/name。本机程序接口：observe 返回带短 ref 的语义观察（可 viewport/within/分页，baseline 差量）；run 提交一次 version:1 的数据计划（action/if/foreach/waitFor/assert/extract，operationId 幂等），已知步骤在本机执行，只在需要用户决定时停；result 只读回读本任务最新状态与差量。旧的 sequence/batch 保持不变：已知连续的同页表单操作用 sequence，跨页或其它特殊动作使用 batch。根据 observation 继续，遇到 STALE_REF/STALE_TARGET 重新观察，禁止重放已执行动作。open 默认复用任务页；task_end 保留 keepPageIds。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
+    description: '操作已连接浏览器。browserId 在单浏览器或已绑定时可省略。pageId 也可省略：宿主使用当前任务页（最近一次 open 或上一步操作过的页面），不必先 list_pages；有多个标签页而任务还没有页面时必须先 open 或指定 pageId，宿主不会替你猜页面。open/navigate 之后直接 snapshot/observe/click 即可。使用返回的 ref 或精确 role/name。本机程序接口：observe 返回带短 ref 的语义观察（可 viewport/within/分页，baseline 差量）；run 提交一次 version:1 的数据计划（action/if/foreach/waitFor/assert/extract，operationId 幂等），已知步骤在本机执行，只在需要用户决定时停；result 只读回读本任务最新状态与差量。旧的 sequence/batch 保持不变：已知连续的同页表单操作用 sequence，跨页或其它特殊动作使用 batch。根据 observation 继续，遇到 STALE_REF/STALE_TARGET 重新观察，禁止重放已执行动作。open 默认复用任务页；task_end 保留 keepPageIds。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
     inputSchema,
   }, async ({ action, browserId, ...params }, extra) => {
     const sessionId = sessionIdFor(extra);

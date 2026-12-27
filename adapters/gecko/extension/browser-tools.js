@@ -22,7 +22,17 @@ globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction,
     return {type:'browser_state',online:true,identity:scope?.id,settings:await settingsStore.read(),features,pages:tabs.map(describeTab),activePageId:active?pageId(active.id):null};
   }
   async function target(a,scope,signal){
-    const id=a.pageId||(await state(scope)).activePageId;
+    let id=a.pageId;
+    if(!id){
+      // The host pins the task's page. Without one only an unambiguous browser
+      // may stand in: this task's own single page, or a single page in this
+      // identity. The active tab is never a guess.
+      const {pages}=await state(scope);
+      const mine=a.sessionId?pages.filter(page=>page.task?.sessionId===a.sessionId&&page.task?.taskId===(a.taskId||'default')):[];
+      const pool=mine.length?mine:pages;
+      if(pool.length!==1)throw Error(pool.length?`EXPLICIT_TARGET_REQUIRED：有 ${pool.length} 个标签页，请先 list_pages 并指定 pageId。`:'EXPLICIT_TARGET_REQUIRED：没有可操作的标签页，请先 open。');
+      id=pool[0].id;
+    }
     if(!id)throw Error('EXPLICIT_TARGET_REQUIRED：没有可用的活动标签页，请先 list_pages 并指定 pageId。');
     const valid=typeof id==='string'&&id.startsWith(`${epoch}-t`)&&/^\d+$/.test(id.slice(epoch.length+2));
     let tab=valid?await browser.tabs.get(Number(id.slice(epoch.length+2))).catch(()=>null):null;
