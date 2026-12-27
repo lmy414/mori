@@ -26,6 +26,7 @@ import {
   callAtLocator,
   callProgramPage,
   pinLocatorNode,
+  type ProgramPinnedNode,
 } from './locator-resolver.js';
 import { runPageScript } from './page-evaluate.js';
 import type { ProgramPageRequest, ProgramPageResponse } from './page-script.js';
@@ -122,7 +123,20 @@ export class BrowserProgramOps {
   }
 
   /** Runs one op inside the session gate; the result follows the Browser Core result shape. */
-  run(op: ProgramOp): Promise<Record<string, unknown>> {
+  async run(op: ProgramOp): Promise<Record<string, unknown>> {
+    // Mori: a field may accept focus or a value behind a modal. Check the hit
+    // path through its enclosing frames before any focus or mutation.
+    if (
+      (op.op === 'fill' || op.op === 'type' || op.op === 'press' || op.op === 'selectOption') &&
+      op.target
+    ) {
+      await retryUntilOk(
+        this.state,
+        op.target,
+        { kind: 'probe', checks: { enabled: true, pointer: true } },
+        this.actionTimeout(op),
+      );
+    }
     switch (op.op) {
       case 'goto':
         return this.goto(op.url, op.wait ?? 'load', op.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS);
@@ -368,7 +382,14 @@ export class BrowserProgramOps {
     };
   }
 
-  private async pointerClick(located: ProgramPageResponse, clickCount: number): Promise<void> {
+  private async pointerClick(
+    target: ProgramLocator,
+    located: ProgramPageResponse,
+    clickCount: number,
+    pinned: ProgramPinnedNode | undefined,
+    labelFallback = false,
+  ): Promise<void> {
+    if (!pinned) throw notActionable(describeProgramLocator(target), 'unstable', 0);
     const { x, y } = pointerPoint(located);
     await this.state.beforePointerAction?.(
       { action: clickCount > 1 ? 'double_click' : 'click', point: { x, y } },
@@ -376,6 +397,23 @@ export class BrowserProgramOps {
     );
     await this.host.dispatchMouse(x, y, 'mouseMoved');
     for (let current = 1; current <= clickCount; current += 1) {
+      // Mori: presenting the pointer or hovering can replace or cover a target.
+      // Recheck once, without waiting for a different element to become actionable.
+      const fresh = await retryUntilOk(
+        this.state,
+        target,
+        { kind: 'probe', checks: { enabled: true, pointer: true, labelFallback } },
+        0,
+      );
+      const point = pointerPoint(fresh);
+      const node = await pinLocatorNode(this.state, target);
+      if (
+        node?.backendNodeId !== pinned.backendNodeId ||
+        node.sessionId !== pinned.sessionId ||
+        point.x !== x || point.y !== y || fresh.href !== located.href
+      ) {
+        throw notActionable(describeProgramLocator(target), 'unstable', 0);
+      }
       await this.host.dispatchMouse(x, y, 'mousePressed', { button: 'left', clickCount: current });
       await this.host.dispatchMouse(x, y, 'mouseReleased', { button: 'left', clickCount: current });
     }
@@ -423,7 +461,7 @@ export class BrowserProgramOps {
     await ensureMainFrameKnown(this.state);
     const watch = watchMainFrameNavigation(this.state);
     try {
-      await this.pointerClick(located, clickCount);
+      await this.pointerClick(target, located, clickCount, await pinLocatorNode(this.state, target));
       const facts = await watch.settle();
       return {
         ...this.writeResult(facts),
@@ -502,7 +540,7 @@ export class BrowserProgramOps {
     // reading back a control that is gone.
     const watch = watchMainFrameNavigation(this.state);
     try {
-      await this.pointerClick(located, 1);
+      await this.pointerClick(target, located, 1, pinned, true);
       const facts = await watch.settle();
       if (facts.detected && !facts.sameDocument) return this.writeResult(facts, { checked });
     } finally {

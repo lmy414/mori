@@ -70,6 +70,8 @@
     "test:chromium-latency-round2": "node tests/chromium-latency-round2.mjs",
     "test:firefox": "node tests/firefox.mjs",
     "test:camoufox": "node tests/camoufox.mjs",
+    "test:browser-core": "node --test tests/browser-core.test.mjs",
+    "test:browser-core-edge": "node tests/browser-core-edge.mjs",
     "test:startup": "node tests/startup.mjs",
     "test:opencode": "node tests/opencode.mjs",
     "package": "node scripts/package.mjs"

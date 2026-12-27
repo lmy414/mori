@@ -4,6 +4,10 @@
   "packages": {
     "@mavis/browser-core": "0.2.1"
   },
+  "localSha256": {
+    "packages/browser-core/src/program/page-script.ts": "d964e1d66decf86ac52ecbcba525224ae053ea04fde12ab5a7c7c64093993eba",
+    "packages/browser-core/src/program/ops.ts": "65720f82e6aec0a2cf3d84aff009084e2624b4db2049d93d8cd1fa596d545d69"
+  },
   "sha256": {
     "LICENSE": "28bb5c2948742f9f8d27ed84882844d09dff07cb5df64f20729875e8582a18ea",
     "LICENSE-STATUS.md": "8aa32b807dd5bae4e8fb94c5de96ed91bb1e2d84b81c4a66ecd7cbfd9d4edc37",

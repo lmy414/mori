@@ -2,6 +2,10 @@
 
 ## Runtime Dependencies
 
+### [MiniMax Code Browser Core](https://github.com/MiniMax-AI/minimax-code/tree/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/browser-core)
+
+Copyright (c) 2026 MiniMax Code. The [original files](vendor/minimax-code/core.json) retain their [MIT license](vendor/minimax-code/LICENSE). The built Node module includes the complete license, NOTICE, license status and third-party notices. See [Browser Core integration](docs/en/browser-core.md) for the module selection and local changes.
+
 ### [Tone UI](https://github.com/realchendahuang/tonenote) 1.2.0
 
 Copyright (c) 2026 ToneNote Contributors. Distributed under the [MIT license](https://github.com/realchendahuang/tonenote/blob/652f27266f34cb5855da3d5f0301caec8214b20f/LICENSE). Each extension contains `vendor/tone-LICENSE.txt`.

@@ -11,3 +11,4 @@ dist/
 **/native-runtime.json
 **/native-host.cmd
 *.log
+/lib/browser-use/core.js

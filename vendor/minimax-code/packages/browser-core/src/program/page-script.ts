@@ -208,7 +208,8 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     cache.set(element, text);
     return text;
   };
-  const contentName = (node, depth) => {
+  // Mori: a native label can wrap its own select. Its options are not part of the label.
+  const contentName = (node, depth, labelledControl) => {
     if (depth > 12) return '';
     let out = '';
     const children = node.childNodes;
@@ -216,7 +217,7 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
       const child = children[index];
       if (child.nodeType === 3) { out += child.data; continue; }
       if (child.nodeType !== 1) continue;
-      if (NO_TEXT_TAGS[child.localName] || child.getAttribute('aria-hidden') === 'true') continue;
+      if (child === labelledControl || NO_TEXT_TAGS[child.localName] || child.getAttribute('aria-hidden') === 'true') continue;
       const display = viewOf(child).getComputedStyle(child).display;
       if (display === 'none') continue;
       const label = child.getAttribute('aria-label');
@@ -224,7 +225,7 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
       if (child.localName === 'img') { out += ' ' + (child.getAttribute('alt') || '') + ' '; continue; }
       if (child.localName === 'input' && NON_TEXT_INPUTS[String(child.type || '').toLowerCase()] !== 1) continue;
       const inline = display.indexOf('inline') === 0;
-      out += (inline ? '' : ' ') + contentName(child.shadowRoot || child, depth + 1) + (inline ? '' : ' ');
+      out += (inline ? '' : ' ') + contentName(child.shadowRoot || child, depth + 1, labelledControl) + (inline ? '' : ' ');
     }
     return out;
   };
@@ -244,7 +245,7 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     const labels = element.labels;
     if (!labels || !labels.length) return '';
     const parts = [];
-    for (let index = 0; index < labels.length; index += 1) parts.push(norm(contentName(labels[index], 0)));
+    for (let index = 0; index < labels.length; index += 1) parts.push(norm(contentName(labels[index], 0, element)));
     return norm(parts.join(' '));
   };
   const nameOf = (element, role) => {
