@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { ROOT } from '../lib/paths.mjs';
+import './build-browser-programs.mjs';
 
 const require = createRequire(import.meta.url);
 const chromium = path.join(ROOT, 'adapters/chromium/extension');

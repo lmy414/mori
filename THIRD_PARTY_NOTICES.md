@@ -10,6 +10,12 @@ Mori imports the official web distribution from [tone.css](https://tonenote.chen
 
 The sidebar, settings and legacy panel use Tone component styles, motion, notifications, focus management and keyboard behaviors. Mori implements the conversation, agent controls and workspace logic. The picker and automation overlay use a subset of the theme tokens in closed shadow roots.
 
+### [MiniMax Code Browser Programs](https://github.com/MiniMax-AI/minimax-code/tree/83d6ef829e74471eef2ab0adfac9fad361c71967)
+
+Copyright (c) 2026 MiniMax Code. The host package includes the [MIT license](vendor/minimax-code/LICENSE), [NOTICE](vendor/minimax-code/NOTICE), [license status](vendor/minimax-code/LICENSE-STATUS.md), [third-party notices](vendor/minimax-code/THIRD_PARTY_NOTICES.md) and [file manifest](vendor/minimax-code/programs.json). The source files retain their upstream terms. See [integration notes](docs/en/browser-programs.md) for the selected code and local changes.
+
+The Node Worker loads `quickjs-emscripten` 0.31.0 from npm. Its [two MIT notices](vendor/quickjs-LICENSE.txt) cover the binding and the QuickJS engine. The original [runtime](vendor/minimax-code/packages/local-runtime-v2/THIRD_PARTY_NOTICES.md) and [TUI](vendor/minimax-code/packages/tui/THIRD_PARTY_NOTICES.md) notices describe the wider upstream project.
+
 ### Other runtime libraries
 
 - `@agentclientprotocol/sdk`: Agent Client Protocol client and proxy (Apache-2.0).
