@@ -1,4 +1,4 @@
-import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen } from './legacy.js';
+import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen, describeShot } from './legacy.js';
 import { tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences, createHoverListenerCache } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
@@ -825,15 +825,42 @@ async function executePage(p, a, signal, onDragStart, batchFeedback) {
           result = await script(p, f, (proof, files) => { const el = document.querySelector(`[${proof.attribute}="${proof.operationId}"]`); const dt = new DataTransfer(); for (const file of files) dt.items.add(new File([Uint8Array.from(atob(file.data), c => c.charCodeAt(0))], file.name, { type: file.type })); for (const type of ['dragenter','dragover','drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); return { ok: true, value: { uploaded: files.length, via: 'drop' } }; }, [prep.proof, a.files]);
         } else result = await runPage(p, f, { ...a, action: 'upload', filesData: a.files.map(v => ({ ...v, mimeType: v.type })) });
       } else {
-        const point = await marked(p, f, prep.proof, true);
-        const box = await script(p, f, proof => { const r = document.querySelector(`[${proof.attribute}="${proof.operationId}"]`).getBoundingClientRect(); return { ok: true, value: { width: r.width, height: r.height } }; }, [prep.proof]);
-        const clip = { x: point.x - box.width / 2, y: point.y - box.height / 2, ...box, scale: 1 };
-        const r = await cdp(p.tabId, 'Page.captureScreenshot', { format: 'png', clip }); result = { data: r.data, ...box, url: p.url };
+        // A screenshot reads the target where it already is: it does not scroll,
+        // focus, move the pointer or otherwise change the page. A viewport
+        // offset is never published as a page offset.
+        const box = await script(p, f, proof => {
+          const find = root => root.querySelector(`[${proof.attribute}="${proof.operationId}"]`)
+            || [...root.querySelectorAll('*')].map(e => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+          const el = find(document);
+          if (!el || document.documentElement.getAttribute(proof.attribute) !== proof.documentId) return { ok: false, error: 'STALE_REF：截图目标已变化。' };
+          const r = el.getBoundingClientRect();
+          return { ok: true, value: { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height,
+            viewport: { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }, dpr: devicePixelRatio || 1 } };
+        }, [prep.proof]);
+        // The same bound as a plain screenshot: a look, not an archive.
+        const raw = a.raw === true;
+        const format = raw || a.format === 'png' ? 'png' : 'jpeg';
+        const quality = Number.isInteger(a.quality) ? Math.max(20, Math.min(95, a.quality)) : 72;
+        const maxDimension = Number.isInteger(a.maxDimension) ? Math.max(320, Math.min(4096, a.maxDimension)) : 1280;
+        const region = { x: box.x, y: box.y, width: box.width, height: box.height };
+        const scale = raw ? 1 : Math.min(1, maxDimension / (Math.max(region.width, region.height, 1) * box.dpr));
+        // An element outside the visible area still has to be painted, so this
+        // capture extends past the viewport on purpose. The page is not
+        // resized, scrolled or otherwise changed by it.
+        const r = await cdp(p.tabId, 'Page.captureScreenshot', { format, ...(format === 'jpeg' && { quality }),
+          clip: { ...region, scale }, captureBeyondViewport: true });
+        result = describeShot({ data: r.data, format, quality, region, viewport: box.viewport, scale, dpr: box.dpr, url: p.url, element: true });
       }
     } finally { await runPage(p, f, { action: 'native_release', operationId: prep.proof.operationId }).catch(() => {}); }
   } else if (a.action === 'screenshot' && a.fullPage) {
+    // fullPage keeps its original meaning: the whole document as an unlimited
+    // PNG. It is the archive path, so it takes no limiting option.
     const m = await cdp(p.tabId, 'Page.getLayoutMetrics'); const box = m.cssContentSize;
-    const r = await cdp(p.tabId, 'Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { ...box, scale: 1 } }); result = { data: r.data, width: box.width, height: box.height, url: p.url };
+    const dpr = await script(p, 0, () => ({ ok: true, value: devicePixelRatio || 1 })).catch(() => 1);
+    const r = await cdp(p.tabId, 'Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { ...box, scale: 1 } });
+    result = describeShot({ data: r.data, format: 'png', region: { x: 0, y: 0, width: box.width, height: box.height },
+      viewport: { x: 0, y: 0, width: box.width, height: box.height }, scale: 1, dpr, url: p.url,
+      extra: { fullPage: true, truncated: false, next: 'fullPage 是未限量的整页原图（PNG）；需要限量图请不要使用 fullPage。' } });
   } else {
     if (['click','hover','wheel','drag','download'].includes(a.action)) pointerNeedsMove.add(p.tabId);
     if (a.overlayToken && ['click', 'wheel', 'drag'].includes(a.action)) {

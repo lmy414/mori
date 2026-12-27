@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,6 +115,26 @@ test('screenshot and downloaded files refuse to overwrite existing local files',
   await adapter(b,()=>({data:Buffer.from('image').toString('base64'),width:1,height:1}));
   await assert.rejects(requestAt(b,{action:'screenshot',saveAs:file}),/exist/i);assert.equal(await readFile(file,'utf8'),'keep');
 });
+test('an unwritable screenshot path reports a recovery step and does not leak image data', async t => {
+  const { broker, dir } = await setup(t);
+  await adapter(broker, () => ({ data: 'cHJpdmF0ZQ==' }));
+  const destination = path.join(dir, 'denied.png');
+  t.mock.method(fs, 'writeFile', async (file, ...args) => {
+    if (file === destination) throw Object.assign(Error('denied'), { code: 'EACCES' });
+    return writeFile(file, ...args);
+  });
+  await assert.rejects(requestAt(broker, { action: 'screenshot', saveTo: destination }), error =>
+    /SCREENSHOT_SAVE_FAILED.*EACCES.*写入权限/.test(error.message) && !error.message.includes('cHJpdmF0ZQ=='));
+});
+
+test('Gecko refuses unsupported screenshot regions instead of capturing the entire viewport', async t => {
+  const { broker } = await setup(t);
+  let sent = 0;
+  await adapter(broker, () => { sent++; return {}; }, 'firefox:' + crypto.randomUUID() + ':default');
+  await assert.rejects(requestAt(broker, { action: 'screenshot', selector: 'input' }), /UNSUPPORTED_SCREENSHOT_OPTION/);
+  assert.equal(sent, 0);
+});
+
 test('large upload rejection occurs before browser dispatch',async t=>{
   const {broker:b,dir}=await setup(t);let calls=0;await adapter(b,()=>{calls++;return {};});
   const file=path.join(dir,'large');await writeFile(file,Buffer.alloc(16*1024*1024+1));

@@ -164,6 +164,12 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 | `screenshot` | 截取当前视口或整页，保存为本地文件并向 MCP 返回标准 `image` 内容 | `pageId`、`fullPage`、`saveAs` / `saveTo`、`showOverlay` |
 | `wait` | 等待文本或元素出现、消失，或等待指定毫秒数 | `pageId`、`text`、`selector`、`ref`、`gone`、`timeout` |
 
+### 截图与坐标
+
+Chrome 和 Edge 默认返回长边不超过 1280 像素的 JPEG。可用 `maxDimension`（320 到 4096）、`format`（`jpeg` 或 `png`）和 JPEG 的 `quality`（20 到 95）调整。元素截图不会滚动页面或改变焦点。`raw: true` 获取原始 PNG，`fullPage: true` 获取整页 PNG。用 `saveTo` 或 `saveAs` 保存原始 PNG 时，提供新的 `.png` 路径。保存成功只返回文件信息。上述原图选项与限量参数不能混用。
+
+`imageBytes` 是图像文件字节数，`bytes` 和 `base64Length` 表示编码长度。将图像像素坐标分别除以 `pixelRatio`，再加上 `page.x` 和 `page.y`，即可得到页面坐标。视口坐标只需加上 `viewport.x` 和 `viewport.y`。Firefox 和 Camoufox 使用原生 PNG 截图，仅支持视口和整页。
+
 ### 导航后的页面观察
 
 `open`、`new_page` 和 `navigate` 默认附带一份紧凑观察，下一步可以直接调用 `run`。只需要导航结果时，传入 `observe: false`。配套扩展会跳过快照，返回 `observation: null` 和 `observationSkipped: true`，保留任务页绑定、文档检查和错误提示。旧扩展可能仍在本地读取页面，请同时更新两端。

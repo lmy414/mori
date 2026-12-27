@@ -297,8 +297,9 @@ try{
   await visual({action:'hover',selector:'#overlap'});
   const screenshotPosition=await until(async()=>{const state=await internals();return state?.visible&&state.pixel.y<76&&state.pixel;});
   check('overlay_status_avoids_pointer_near_edge',screenshotPosition.y<76);
-  const shown=await visual({action:'screenshot',showOverlay:true});
-  const hidden=await visual({action:'screenshot'});
+  // These are sampled pixel by pixel, so they keep the original pixels.
+  const shown=await visual({action:'screenshot',showOverlay:true,raw:true});
+  const hidden=await visual({action:'screenshot',raw:true});
   const pixel=async (file,point=screenshotPosition)=>visualPage.evaluate(async ({bytes,point})=>{
     const image=await createImageBitmap(new Blob([Uint8Array.from(atob(bytes),c=>c.charCodeAt(0))]));
     if (point.x>=image.width||point.y>=image.height) throw Error(`Screenshot sample ${point.x},${point.y} outside ${image.width}x${image.height}`);
@@ -342,8 +343,8 @@ try{
     const bar=await until(async()=>{const state=await internals();return state?.visible&&state.top===!bottom&&state;});
     assert.equal(bar.radius,'999px');
     assert.equal(bar.blur,'blur(14px)');
-    const withBar=await visual({action:'screenshot',showOverlay:true});
-    const withoutBar=await visual({action:'screenshot',showOverlay:false});
+    const withBar=await visual({action:'screenshot',showOverlay:true,raw:true});
+    const withoutBar=await visual({action:'screenshot',showOverlay:false,raw:true});
     assert.deepEqual(await pixel(withoutBar.file,bar.pixel),[pageColor,pageColor,pageColor]);
     const glass=await pixel(withBar.file,bar.pixel);
     assert.ok(glass.every(channel=>colorScheme==='light'?channel>225:channel>15&&channel<50),JSON.stringify(glass));
