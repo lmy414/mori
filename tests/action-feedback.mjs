@@ -53,6 +53,7 @@ await checkEntries(html, async (h, call) => {
       JSON.stringify(response.observation.alerts));
     assert.equal(response.observation.settle.reason, 'quiet');
     assert.equal(response.observation.settle.pending, false);
+    assert.equal(response.observation.settle.busyCleared, true);
     if (request.operations?.length === 2) assert.equal(response.completed.length, 2);
   }
   await call(plan);
@@ -60,6 +61,7 @@ await checkEntries(html, async (h, call) => {
   const blocked = await call({ action: 'click', name: 'Keep busy' });
   assert.equal(blocked.observation.settle.pending, true);
   assert.equal(blocked.observation.settle.reason, 'busy');
+  assert.notEqual(blocked.observation.settle.busyCleared, true);
   const next = await call({ action: 'click', name: 'Immediate' });
   assert.equal(next.observation.settle.pending, false);
   assert.equal(await h.page.evaluate('writes'), count + 2);

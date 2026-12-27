@@ -33,6 +33,11 @@ test('a form sequence fills, waits for a dynamic unique option, pins its ref and
   assert.equal(result.observation, observation);
 });
 
+test('a bare wait explains the automatic read before any sequence action is dispatched', () => {
+  assert.throws(() => batch([{ action: 'click', name: 'Check' }, { action: 'wait', timeout: 100 }]),
+    /INVALID_SEQUENCE.*wait.*自动等待/);
+});
+
 test('a final snapshot consumes just the preceding deferred click on the pinned revision', async () => {
   const calls = [];
   const reply = await runBatch(batch([{ action: 'click', ref: 'save' }, { action: 'snapshot' }]), async (step, _, flags) => {

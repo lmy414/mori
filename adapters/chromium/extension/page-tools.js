@@ -84,20 +84,30 @@
     return new Promise((resolve) => {
       let changed = outputChanged, idle, deadline, done = false;
       const started = performance.now();
+      let sawBusy = busy?.() === true;
       const finish = (expired) => {
         if (done) return;
         const waiting = busy?.() === true;
-        if (!expired && waiting) return;
+        if (!expired && waiting) {
+          sawBusy = true;
+          return;
+        }
         done = true;
         clearTimeout(idle);
         clearTimeout(deadline);
         observer.disconnect();
         const reason = waiting ? "busy" : expired ? "deadline" : changed ? "quiet" : "no_change";
-        resolve({ changed, ...busy && { reason, pending: waiting || expired, elapsedMs: Math.round(performance.now() - started) } });
+        resolve({ changed, ...busy && {
+          reason,
+          pending: waiting || expired,
+          ...sawBusy && !waiting && !expired && { busyCleared: true },
+          elapsedMs: Math.round(performance.now() - started)
+        } });
       };
       const observer = new MutationObserver((records) => {
         if (!records.some((record) => relevant(record) && meaningful(record))) return;
         changed = true;
+        if (!sawBusy && records.some((record) => record.attributeName === "aria-busy")) sawBusy = busy?.() === true;
         clearTimeout(idle);
         idle = setTimeout(() => finish(false), quietMs);
       });

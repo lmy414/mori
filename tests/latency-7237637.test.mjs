@@ -315,6 +315,16 @@ test('DOM quiet ignores identical attribute writes and reports stuck busy output
   });
   assert.equal(busy.pending, true);
   assert.equal(busy.reason, 'busy');
+  let pending = true;
+  const cleared = waitForDomQuiet([root], () => true, {
+    outputChanged: true, quietMs: 5, timeoutMs: 80, busy: () => pending,
+  });
+  pending = false;
+  watchers.at(-1).callback([{ type: 'childList' }]);
+  const settled = await cleared;
+  assert.equal(settled.busyCleared, true);
+  assert.equal(settled.pending, false);
+  assert.equal(busy.busyCleared, undefined);
   assert.ok(watchers.every(w => w.closed));
 });
 
