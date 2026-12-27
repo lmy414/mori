@@ -14,7 +14,17 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Local 
 const main = document.querySelector('main');
 const part = new URL(location.href).searchParams.get('part');
 window.changes = 0;
-if (part === '1' || part === '4') {
+if (part === 'limits') {
+  main.innerHTML = '<button>Shift</button>';
+  for (let i=1;i<=7;i++) main.insertAdjacentHTML('beforeend','<output>Item '+i+'</output>');
+  main.querySelector('button').onclick = () => main.querySelector('output').remove();
+  for (let i=0;i<9;i++) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label','x'.repeat(121));
+    for (let j=1;j<=16;j++) select.add(new Option('o'.repeat(101),'v'.repeat(101)));
+    main.append(select);
+  }
+} else if (part === '1' || part === '4') {
   let index = 1;
   function paint() {
     main.innerHTML = '<p>Page '+index+'</p><table class="orders"><tbody><tr><td class="id">A</td><td class="status">Canceled</td><td class="total">'+index+'.75</td></tr></tbody></table><button>Next</button>';
@@ -25,13 +35,21 @@ if (part === '1' || part === '4') {
   paint();
 } else if (part === '2' || part === '5') {
   main.innerHTML = '<button>Layout</button><section></section><output role="status">Preview ready: A4 old</output>';
+  const mode = new URL(location.href).searchParams.get('mode');
+  const output = main.querySelector('output');
+  output.style.cssText = 'display:block;min-height:24px';
+  output.textContent = ({ empty:'', prefix:'Preview ready: A4', special:'[A4]+ (.*) ?', same:'Preview ready: A4 #7312' })[mode] ?? output.textContent;
+  main.insertAdjacentHTML('beforeend','<p>Example: Preview ready: A4 #1234</p>');
   const show = () => {
     main.querySelector('section').innerHTML = '<label>Heading <input></label><label>Paper size <select><option>Letter</option></select></label><label><input type="checkbox">Landscape</label><button>Preview</button>';
     setTimeout(()=>main.querySelector('select').add(new Option('A4','small')),350);
     main.querySelector('section button').onclick = () => {
       window.changes++;
       if (main.querySelector('input').value === 'Annual report' && main.querySelector('select').value === 'small') {
-        setTimeout(()=>main.querySelector('output').textContent='Preview ready: A4 new',180);
+        if (mode === 'same') return;
+        // No busy attribute. Even this non-terminal text contains the old example's cue.
+        output.textContent = 'Preview ready: A4 ...';
+        setTimeout(()=>output.textContent='Preview ready: A4 #7312',950);
       }
     };
   };
@@ -52,7 +70,7 @@ if (part === '1' || part === '4') {
 
 const expected = [
   { orders: 2, cents: 450 },
-  { preview: 'Preview ready: A4 new', paper: 'small' },
+  { preview: 'Preview ready: A4 #7312', paper: 'small' },
   { checked: 2, partial: false, mismatches: [{ sku: 'Other', price: '9', listed: '10' }] },
   { ids: ['A'], partial: false }, { heading: 'Report', landscape: true }, 'prices match'
 ];
@@ -91,6 +109,33 @@ for (const entry of ['stdio', 'sidebar']) {
         assert.equal(other.value, null);
       }
     }
+    for (const mode of ['empty', 'prefix', 'special', 'same']) {
+      await io.call('observe', { url: h.url + '?part=2&mode=' + mode });
+      const result = await io.call('execute', { operationId: 'preview-' + mode, code: blocks[1] });
+      console.log(entry, mode, result.value, result.failure?.code);
+      assert.ok(result.ok, JSON.stringify(result.failure));
+      if (mode === 'same') assert.equal(result.value.unconfirmed, true);
+      else assert.deepEqual(result.value, expected[1]);
+    }
+    const { observation } = await io.call('observe', { url: h.url + '?part=limits' });
+    const { feedback } = observation;
+    assert.ok(!observation.truncated);
+    assert.equal(feedback.statusTruncated, true);
+    assert.equal(feedback.status.length, 6);
+    assert.equal(feedback.choicesTruncated, true);
+    assert.equal(feedback.choices.length, 8);
+    const choice = feedback.choices[0];
+    assert.equal(choice.name.length, 120);
+    assert.equal(choice.options.length, 15);
+    assert.equal(choice.options[0].label.length, 100);
+    assert.equal(choice.options[0].value.length, 100);
+    const shift = await io.call('execute', { operationId: 'shift', code:
+      'const p=await browser.page(); await p.getByRole("button").click(); return (await p.observe()).feedback;' });
+    assert.equal(shift.value.status.at(-1), 'Item 7');
+    assert.equal(shift.feedback.statusChange, 'uncompared');
+    assert.deepEqual(shift.feedback.newStatusIndices, []);
+    assert.equal(shift.feedback.priorStatusTruncated, true);
+    assert.equal(shift.feedback.choicesTruncated, true);
     const fresh = await io.call('observe', { guide: true });
     assert.deepEqual(Object.keys(fresh).sort(), ['ok', 'programGuide']);
     assert.equal(fresh.programGuide, guide);

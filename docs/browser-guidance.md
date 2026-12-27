@@ -11,8 +11,8 @@
 | 层次 | 上游行为 | Mori 的处理 |
 | --- | --- | --- |
 | 入口 | `local-runtime-v2/src/services.ts:502` 经 `application/agent/runtime-browser-use-composition.ts:53–62` 到 `service/browser-use/browser-use.service.ts:113–177,307–353,424–425`。需要适用的 Skill、PTC、`ARCHON_BROWSER_PROGRAM` 非 `0`、非 `full` 暴露和 `programOps`。公开组合只传两个 beta 选项，未传严格为 `true` 的 `compactInspect`。 | `bin/mcp-server.mjs` 默认注册 `observe` 和 `execute`。兼容模式需显式选择。 |
-| 发现 | `agent-tools/src/desktop/local-browser-short-description.ts` 只是目录摘要。`local-browser.ts` 使用 `local-browser-program.ts` 的 `browserProgramDescription` 和 `browserProgramInputSchema`。原生无头 Chrome 长、短工具描述为 15,104 和 12,120 字节，均不包含全部声明和示例。 | `lib/browser-use/mcp.mjs` 给出简短用法、恢复入口和严格参数。初始化 `instructions` 只是提示。没有第三个工具或要求客户端另读的资源。 |
-| 正文 | `local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/SKILL.md` 为 56,633 字节。`references/skill-short.md` 提供短版替换段，`browser-details.md` 是补充材料。`service/browser-use/assets/browser-skill-asset.ts` 删旧脚本节，将程序节插在 Start With Inspect 前并改写相关提示。公开路径取 77,064 字节长版，显式短版为 61,570。 | 仓库保留原件。运行时使用独立适配的 14,676 字节指南，保留程序策略、适用 API、六例和恢复。桌面面板、工具搜索、别名和普通脚本不进入正文。 |
+| 发现 | `agent-tools/src/desktop/local-browser-short-description.ts` 导出 `BROWSER_SHORT_DESCRIPTION`，是 `browser.compactInspect` 的短版工具描述，不是目录摘要。目录首行来自上游 `local-browser.ts` 的 `COMPACT_BROWSER_SUMMARY`，本仓库未收录该文件，按固定提交的核验记录更正。`local-browser.ts` 使用 `local-browser-program.ts` 的 `browserProgramDescription` 和 `browserProgramInputSchema`。原生无头 Chrome 长、短工具描述为 15,104 和 12,120 字节，均不包含全部声明和示例。 | `lib/browser-use/mcp.mjs` 给出简短用法、恢复入口和严格参数。初始化 `instructions` 只是提示。没有第三个工具或要求客户端另读的资源。 |
+| 正文 | `local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/SKILL.md` 为 56,633 字节。`references/skill-short.md` 提供短版替换段，`browser-details.md` 是补充材料。`service/browser-use/assets/browser-skill-asset.ts` 删旧脚本节，将程序节插在 Start With Inspect 前并改写相关提示。公开路径取 77,064 字节长版，显式短版为 61,570。 | 仓库保留原件。运行时使用独立适配的 15,072 字节指南，保留程序策略、适用 API、六例和恢复。桌面面板、工具搜索、别名和普通脚本不进入正文。 |
 | 加载与历史 | `policy.ts` 要求顶层 `skill` 独占一步。搜索不会加载，成功后下一轮才可用。`browser-use.service.ts:532–565` 在投递前记哈希。`session-state.ts` 复用同会话、同正文回执。`application/events.ts` 在 `message.rewind` 且 `contextReset` 时清回执。一般压缩不能保证清除它。 | `lib/browser-use/guidance.mjs` 在进程内按会话记录最多 128 次不同会话的自动附送，淘汰最早的记录。重启后重新附送。没有会话标识的客户端共享该 stdio 进程默认会话。记录只控制重复发送，不代表模型仍可见，也不改变权限。 |
 | 长度与失败 | 上游 `agent-extension/src/tool-output-budget.ts` 的 64 KiB 文本外置取决于顶层是否有 `read` 及是否为嵌套调用。装配失败可回普通模式。 | 观察的 JSON 文本和 `structuredContent` 都可带 `programGuide`。转义后的合计预算为 19 KiB。放不下时保留业务正文，另取指南。若先执行，成功回执可在第二个文本块补送，首个决策已结束。文件缺失、版本不符或摘要异常会拒绝加载。 |
 | 执行和产品 | `local-runtime-v2/src/service/browser-use/program/` 提供执行器、QuickJS Worker、库、状态与结果。`browser-core/src/program/` 负责定位、页面操作和等待。 | [执行器](browser-programs.md)、[核心](browser-core.md)和[传输](chromium-transport.md)沿用上游实现。Mori 的 Broker、ADE、ACP、扩展、三档轨迹、任务、会话、接管、审批与回执继续工作。默认控制需要 Chromium 调试传输。Gecko 缺少该接口，返回 `UNSUPPORTED_TRANSPORT`。 |
@@ -47,9 +47,9 @@
 
 `lib/browser-use/evidence.mjs` 把执行器的 `stopNote`、`stateNote`、导航未完成和读取上限转换成固定警告。`PROGRAM_STOPPED` 要求停止，`STATE_NOT_SAVED` 表示不要依赖新状态，`READ_DURING_NAVIGATION` 要求重新观察，`READ_TRUNCATED` 和 `VALUE_TRUNCATED` 要求缩小读取。返回值超过 64 KiB 时只有 `valueCut`。程序日志和任意警告文字不作为可信指令转发。
 
-`completed` 只表示程序结束。`writes` 记录动作，`value` 返回程序结论。宿主将最后一次目标审核时的状态与写后短采样对比。只有稳定、非忙碌的新文字才进入 `newStatusIndices`，内容仍需与目标相符。未知结果使用原 `operationId` 只读检查。`not_found` 不代表没有发生写入。
+`completed` 只表示程序结束。`writes` 记录动作，`value` 返回程序结论。宿主将最后一次目标审核时的状态与写后短采样对比。只有稳定、非忙碌的新文字才进入 `newStatusIndices`，内容仍需与目标相符。`updated` 只说明文字变了，不等于查询完成。反馈采样最多 6 条状态、8 个选择框、每框 15 项并裁剪文字；`statusTruncated`、`choicesTruncated` 和 `priorStatusTruncated` 标明反馈不完整，此时不推断新文字，`statusChange` 为 `uncompared`。样本里没有不等于页面上没有，必要时定向读取目标。未知结果使用原 `operationId` 只读检查。`not_found` 不代表没有发生写入。
 
-以下是冷装包在 Pi 1.12.0 和本地回环协议端的测量。协议端按固定顺序请求工具，不调用在线模型。读取发出的 `messages[role=tool].content`，按全文和 13 段核对。总长度随标识和页面变化。这里的决策点是客户端发出下一请求时。
+以下是冷装包在 Pi 1.12.0 和本地回环协议端的测量，测的是 c5c7bf1 的 14,676 字节指南；当前 15,072 字节指南只用离线回归核对过投递与预算，没有重新做客户端测量。协议端按固定顺序请求工具，不调用在线模型。读取发出的 `messages[role=tool].content`，按全文和 13 段核对。总长度随标识和页面变化。这里的决策点是客户端发出下一请求时。
 
 | 入口 | 首个执行决策前 | 执行后和显示 |
 | --- | --- | --- |

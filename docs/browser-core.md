@@ -33,7 +33,7 @@ npm run check
 | 文件 | 用途和改动 |
 | --- | --- |
 | `packages/browser-core/src/` | 取自 0.2.1 的 61 个源码文件。保留传输契约、语义快照、引用、动作检查、弹窗、写入记录和程序操作。排除普通脚本入口的 `browser-script-worker.ts`。 |
-| `browser-core.ts`、`program/ops.ts`、`program/page-script.ts` | 从实际目标取出审批信息，指针移动或等待选项后重新核对目标身份和敏感字段。观察补充有界的可见状态和选项，不生成新的操作类型。 |
+| `browser-core.ts`、`program/ops.ts`、`program/page-script.ts` | 从实际目标取出审批信息，指针移动或等待选项后重新核对目标身份和敏感字段。观察补充有界的可见状态和选项，并分别标明状态与选项采样被裁剪，不生成新的操作类型。 |
 | `browser-form-state.ts` | 同步屏蔽支付、隐藏、文件和认证字段的值。 |
 | `lib/browser-use/host.mjs`、`lib/browser-use/mcp.mjs` | Mori 接入层。模型说明参考[上游 Browser Programs](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/browser-programs.md) 和 `local-browser-program.ts`，仅列受支持的调用。 |
 | `program/types.ts`、`browser-extended-actions.ts` | 保留显式标签选择。程序只选可用选项，字符串仍优先匹配值。 |

@@ -85,7 +85,7 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 {"operationId":"read-title","code":"const page = await browser.page(); return await page.title();"}
 ```
 
-查看 `writes` 和程序的 `value`。可见状态 `feedback.status` 和选项 `feedback.choices` 仅反映采样时的页面，不能单凭点击成功判定目标达成。接管、重新连接或页面跳转后先重新观察。中断时用原来的 `operationId` 调用 `observe` 核对回执，结果未知时禁止重放。
+查看 `writes` 和程序的 `value`。可见状态 `feedback.status` 和选项 `feedback.choices` 仅反映采样时的页面，不能单凭点击成功判定目标达成。采样被裁剪时 `statusTruncated` 或 `choicesTruncated` 为真，与观察树的 `truncated` 无关，样本里没有不等于页面上没有。接管、重新连接或页面跳转后先重新观察。中断时用原来的 `operationId` 调用 `observe` 核对回执，结果未知时禁止重放。
 
 需要确认时先向用户说明目标与后果。用户同意后，在原会话和任务中只给 `execute` 传原来的 `operationId` 与 `confirmId`。Mori 会打开独立的扩展窗口。核对网站、目标和可能的花费后，选择“仅允许这一次”才会执行该步。关闭窗口视为拒绝。已完成的操作不会重复，后续代码不会自动继续。
 

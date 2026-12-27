@@ -58,7 +58,9 @@ export function browserUseCalls(h, entry, sidebar, peer) {
     assert.deepEqual(tools.map(tool => tool.name), ['observe', 'execute']);
     assert.match(tools[1].description, /One execute per subgoal/);
     assert.match(tools[1].description, /selectOption\(\{label:/);
-    assert.match(tools[1].description, /hasNotText/);
+    assert.match(tools[0].description, /statusTruncated.*choicesTruncated/);
+    assert.match(tools[1].description, /hasNotText:exactOldRegex/);
+    assert.match(tools[1].description, /updated is not completion/);
     assert.ok(!JSON.stringify(result).includes('private-fixture-42'));
     console.log(entry, action, Math.round(performance.now() - start), 'ms', result.status ?? 'read', result.ops ?? 0, result.code ?? result.failure?.code ?? 'ok');
     return result;

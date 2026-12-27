@@ -5,7 +5,7 @@ import { connectMcp } from './mcp-client.mjs';
 import { browserUseCalls } from './browser-use-harness.mjs';
 
 const token = () => randomUUID().slice(0, 7);
-const scenarios = ['ordinary', 'delayed', 'late-options', 'collision', 'reclassified', 'replaced', 'ambiguous', 'missing', 'duplicate-control', 'stale', 'early', 'unchanged', 'busy'];
+const scenarios = ['ordinary', 'delayed', 'late-options', 'collision', 'reclassified', 'replaced', 'ambiguous', 'missing', 'duplicate-control', 'stale', 'early', 'unchanged', 'busy', 'intermediate', 'transition'];
 process.env.MORI_FIXTURE_PROGRAMS = '1';
 
 // Only this local fixture knows the option values, identifiers and answers.
@@ -14,7 +14,7 @@ function fixture(spec, cases) {
   return `<!doctype html><html><meta charset="utf-8"><title>Local query</title>
     <style>body{font:18px system-ui;margin:50px}select,button{font:inherit;padding:8px}label{margin:0 12px}output{display:block;margin-top:20px}</style>
     <main><button aria-expanded="false">${spec.open}</button><div></div>
-    <output role="status">${spec.report} old</output></main>
+    <p>Example: ${spec.report} 0123456</p><output role="status">${spec.report} old</output></main>
     <script>
     const s=${JSON.stringify(spec)}, cases=${JSON.stringify(cases)};
     const key=new URL(location.href).searchParams.get('case');
@@ -38,8 +38,11 @@ function fixture(spec, cases) {
           record('apply');
           if(key==='stale'||key==='unchanged'||!box.checked||select.value!==expected.value)return;
           if(key==='busy'){result.setAttribute('aria-busy','true');return}
-          result.textContent='…';result.setAttribute('aria-busy','true');
-          setTimeout(()=>{result.textContent=s.report+' '+expected.answer;result.removeAttribute('aria-busy');record('updated')},290);
+          const unmarked=key==='intermediate'||key==='transition';
+          result.textContent=unmarked?s.report+' …':'…';
+          if(key==='intermediate')return;
+          if(!unmarked)result.setAttribute('aria-busy','true');
+          setTimeout(()=>{result.textContent=s.report+' '+expected.answer;result.removeAttribute('aria-busy');record('updated')},unmarked?950:290);
         };
         const populate=()=>{
           if(key==='collision')select.add(new Option('other',s.option));
@@ -62,7 +65,7 @@ function fixture(spec, cases) {
 // Offline regression client only. These fields represent the requested labels,
 // never DOM ids, the selected option's wire value or a precomputed answer.
 function program(spec, early) {
-  return `const p = await browser.page();
+  return String.raw`const p = await browser.page();
     const s = ${JSON.stringify(spec)};
     const button = name => p.getByRole('button',{name,exact:true});
     const field = name => p.getByLabel(name,{exact:true});
@@ -74,7 +77,11 @@ function program(spec, early) {
     if (!await field(s.check).isChecked()) throw Error('Unverified selection');
     await button(s.apply).click();
     ${early ? 'return (await p.observe()).feedback.status;' : ''}
-    const done = status.filter({hasText:s.report,hasNotText:before});
+    const escape = text => text.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+    const done = status.filter({
+      hasText:new RegExp('^'+escape(s.report)+' [0-9a-f]{7}$'),
+      hasNotText:new RegExp('^'+escape(before)+'$')
+    });
     await done.waitFor({timeout:1400});
     return await done.innerText();`;
 }
@@ -100,7 +107,7 @@ for (const entry of ['stdio', 'sidebar']) {
       const target = await until(async () => (await h.targets()).find(t=>t.url===url),'dynamic page');
       const tab = await h.edge.attach(target.targetId);
       const sent = Date.now();
-      const early = ['early','unchanged','busy'].includes(key);
+      const early = ['early','unchanged','busy','intermediate'].includes(key);
       const result = await io.call('execute',{ operationId:key, code:program(spec, early) });
       const ended = Date.now();
       const events = await tab.evaluate('window.events');
@@ -110,13 +117,20 @@ for (const entry of ['stdio', 'sidebar']) {
       console.log(JSON.stringify({entry,key,code,first:at[0],longest,executeMs:ended-sent,goal:at[4],reply:ended-start,events:events.map(e=>e.type)}));
       try {
         assert.equal(io.calls-first,2);
-        if (early) {
+        if (key === 'intermediate') {
+          assert.equal(result.ok, true);
+          assert.equal(result.feedback.busy, false);
+          assert.equal(result.feedback.statusChange, 'updated');
+          assert.deepEqual(result.feedback.status, [spec.report+' …']);
+          assert.deepEqual(result.value, result.feedback.status);
+          assert.deepEqual(events.map(e=>e.type), ['open','selected','checked','apply']);
+        } else if (early) {
           assert.equal(result.ok, true);
           assert.equal(result.feedback.statusChange, { early: 'updated', unchanged: 'unchanged', busy: 'busy' }[key]);
           assert.deepEqual(result.feedback.newStatusIndices, key === 'early' ? [0] : []);
           assert.deepEqual(result.feedback.status, [spec.report+' '+(key === 'early' ? cases[key].answer : 'old')]);
           assert.deepEqual(events.map(e=>e.type),['open','selected','checked','apply',...(key==='early'?['updated']:[])]);
-        } else if (['ordinary','delayed','late-options','collision'].includes(key)) {
+        } else if (['ordinary','delayed','late-options','collision','transition'].includes(key)) {
           assert.equal(result.ok,true);
           assert.equal(result.value,spec.report+' '+cases[key].answer);
           assert.deepEqual(result.feedback.status,[result.value]);

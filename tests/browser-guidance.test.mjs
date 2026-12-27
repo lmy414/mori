@@ -35,6 +35,7 @@ test('the shipped guide is pinned, complete and recoverable over stdio without p
     assert.equal(sha(await read('vendor/minimax-code/' + file)), hash, file);
   }
   assert.match(guide, /One sub-goal, one program/);
+  assert.equal(guide.split(/(?=^## |^### )/m).length, 13);
   assert.match(guide, /interface Page/);
   assert.match(guide, /interface Locator/);
   assert.match(guide, /WriteOutcomeUnknown/);
@@ -94,6 +95,21 @@ test('guide delivery is per conversation and recoverable after context loss with
   assert.deepEqual(direct.structuredContent, receipt);
   assert.equal(direct.content[1].text, guide);
   assert.deepEqual(deliver('cold', receipt, { execute: true }).content, direct.content.slice(0, 1));
+  // Include JSON escapes and multi-byte text. A skipped offer must not consume the session.
+  const title = '語"\n';
+  const size = Buffer.byteLength(JSON.stringify({ programGuide: guide, ok: true, observation: { title } }));
+  const exact = { ok: true, observation: { title: title + 'x'.repeat(19 * 1024 - size) } };
+  const atLimit = deliver('limit', exact);
+  assert.equal(Buffer.byteLength(atLimit.content[0].text), 19 * 1024);
+  assert.equal(atLimit.structuredContent.programGuide, guide);
+  const over = { ok: true, observation: { title: exact.observation.title + 'x' } };
+  for (const id of ['retry', 'explicit']) {
+    const skipped = deliver(id, over);
+    assert.deepEqual(skipped.structuredContent, over);
+    assert.equal(skipped.content[0].text, JSON.stringify(over));
+  }
+  assert.equal(deliver('retry', page).structuredContent.programGuide, guide);
+  assert.equal(reload('explicit').structuredContent.programGuide, guide);
   for (const size of [2800, 9000]) {
     const result = { ok: true, value: '測'.repeat(size), writes: [{ op: 'click', status: 'completed' }] };
     const large = deliver(size, result, { execute: true });
@@ -116,4 +132,11 @@ test('program warnings preserve stop and read limits without returning arbitrary
   assert.deepEqual(statusEvidence(['first'], sample).newStatusIndices, [0]);
   assert.deepEqual(statusEvidence([], { ...sample, busy: true }).newStatusIndices, []);
   assert.deepEqual(statusEvidence([], { ...sample, settled: false }).newStatusIndices, []);
+  for (const evidence of [statusEvidence([], sample, true), statusEvidence([], { ...sample, statusTruncated: true })]) {
+    assert.equal(evidence.statusChange, 'uncompared');
+    assert.deepEqual(evidence.newStatusIndices, []);
+  }
+  const choicesOnly = statusEvidence([], { ...sample, choicesTruncated: true });
+  assert.deepEqual(choicesOnly.newStatusIndices, [0, 1]);
+  assert.equal(choicesOnly.choicesTruncated, true);
 });

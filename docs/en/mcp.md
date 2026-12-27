@@ -85,7 +85,7 @@ Call `execute` with a unique `operationId` and an async JavaScript function body
 {"operationId":"read-title","code":"const page = await browser.page(); return await page.title();"}
 ```
 
-Check `writes` and the program’s `value`. The sampled `feedback.status` and `feedback.choices` describe page state. A dispatched click alone cannot prove completion. Observe again after handback, reconnect or navigation. After an interruption use `observe` with the same `operationId` to check the receipt. Never replay uncertain writes.
+Check `writes` and the program’s `value`. The sampled `feedback.status` and `feedback.choices` describe page state. A clipped sample sets `statusTruncated` or `choicesTruncated`, separately from the tree `truncated` flag, and missing in a sample is not absent. A dispatched click alone cannot prove completion. Observe again after handback, reconnect or navigation. After an interruption use `observe` with the same `operationId` to check the receipt. Never replay uncertain writes.
 
 If confirmation is required, explain the target and consequences. With the user's consent, call `execute` in the original scope with the pending `operationId` and `confirmId` alone. Mori opens an extension window. Review the site, target and any cost before selecting **Allow once**. Closing the window declines. Only the pending action can run. Earlier writes and later code do not run again.
 

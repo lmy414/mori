@@ -41,7 +41,7 @@ The default MCP tools `observe` and `execute` call `browser_use_observe` and `br
 
 MCP serves `observe({guide:true})` locally. It accepts no other parameters. Ordinary observations may include `programGuide`. A new binding reports `programState: "empty"` on observation and `initialProgramState: "empty"` on first execution. Changing bindings clears program state. A preview labeled `source: "shared-preview"` grants no control. For a `pi-acp 0.0.36` handshake the session response includes `browserMcpUnavailable: true` so the sidebar can explain the forwarding limitation.
 
-When `feedback.statusChange` is `updated`, `newStatusIndices` identifies new status text since action review. Check relevance to the actual goal. The other values (`unchanged`, `busy`, `unsettled`, `uncompared`) cannot establish a new result. See the [guide comparison](browser-guidance.md) for optional `warnings` and recovery. Verify an approved step separately with a read.
+When `feedback.statusChange` is `updated`, `newStatusIndices` identifies new status text since action review. Check relevance to the actual goal. The other values (`unchanged`, `busy`, `unsettled`, `uncompared`) cannot establish a new result. `feedback.statusTruncated`, `feedback.choicesTruncated` and `feedback.priorStatusTruncated` mark a clipped status or choice sample, separately from the tree `truncated` flag; no new text is inferred then, `statusChange` is `uncompared`, and missing in a sample is not absent. See the [guide comparison](browser-guidance.md) for optional `warnings` and recovery. Verify an approved step separately with a read.
 
 ### Session and task identifiers
 

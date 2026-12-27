@@ -33,7 +33,7 @@ The [manifest](../../vendor/minimax-code/core.json) pins [the upstream revision]
 | File | Scope |
 | --- | --- |
 | `packages/browser-core/src/` | 61 source files from 0.2.1, including transport contracts, semantic snapshots, refs, actionability, dialogs, write ledger and program ops. Excludes the ordinary script worker `browser-script-worker.ts`. |
-| `browser-core.ts`, `program/ops.ts`, `program/page-script.ts` | Read review facts from the actual target. Recheck its identity and sensitivity after pointer motion or a wait for options. Attach bounded live status and choices to observations. |
+| `browser-core.ts`, `program/ops.ts`, `program/page-script.ts` | Read review facts from the actual target. Recheck its identity and sensitivity after pointer motion or a wait for options. Attach bounded live status and choices to observations, flagging clipped status and choice samples separately. |
 | `browser-form-state.ts` | Redact payment, hidden, file and authentication field values. |
 | `lib/browser-use/host.mjs`, `lib/browser-use/mcp.mjs` | Mori integration. Tool guidance follows [upstream Browser Programs](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/browser-programs.md) and `local-browser-program.ts`, limited to supported operations. |
 | `program/types.ts`, `browser-extended-actions.ts` | Preserve explicit label selection and filter unavailable options in programs. Strings still prefer values. |

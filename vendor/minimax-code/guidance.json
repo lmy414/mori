@@ -11,6 +11,6 @@
     "packages/agent-tools/src/desktop/local-browser-program.ts": "f29667bdfa0d764f3a196ffab511aff2789c30cabef6cb88701afe90120cc3a1"
   },
   "localSha256": {
-    "lib/browser-use/guide.md": "2d2709e378928cdd913af165a80ae41c593e7986ac5ba77335ca2685c082ee3f"
+    "lib/browser-use/guide.md": "36cb0e19ec39e1b7e487872b25ddda053af54b43424bb4921cb96d7baa65e59b"
   }
 }

@@ -41,7 +41,7 @@ Broker 只监听 `127.0.0.1`。HTTP 请求使用 `Authorization: Bearer <token>`
 
 `observe({guide:true})` 由 MCP 进程直接处理，与其他参数互斥。普通观察可附带 `programGuide`。新绑定的观察标记 `programState: "empty"`，首次执行标记 `initialProgramState: "empty"`。切换绑定会清除程序状态。分享预览的 `source` 为 `shared-preview`，不授予操作权。握手为 `pi-acp 0.0.36` 时，会话响应含 `browserMcpUnavailable: true`，侧栏提示该版本不会转交工具。
 
-`feedback.statusChange` 为 `updated` 时，`newStatusIndices` 指向操作审核后新出现的状态文字。还需核对内容是否回答了原问题。`unchanged`、`busy`、`unsettled`、`uncompared` 均不能证明出现了新结果。可选 `warnings` 和恢复方法见[指南对照](browser-guidance.md)。审批后另行只读核对结果。
+`feedback.statusChange` 为 `updated` 时，`newStatusIndices` 指向操作审核后新出现的状态文字。还需核对内容是否回答了原问题。`unchanged`、`busy`、`unsettled`、`uncompared` 均不能证明出现了新结果。`feedback.statusTruncated`、`feedback.choicesTruncated` 和 `feedback.priorStatusTruncated` 标明状态或选项采样被裁剪，与观察树的 `truncated` 无关；此时不推断新文字，`statusChange` 为 `uncompared`，样本里没有不等于页面上没有。可选 `warnings` 和恢复方法见[指南对照](browser-guidance.md)。审批后另行只读核对结果。
 
 ### 会话与任务标识
 

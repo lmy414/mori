@@ -1102,27 +1102,41 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
   // compact interactive tree, which does not contain non-actionable results.
   const visibleStatus = () => {
     const status = [];
+    let truncated = false;
     for (const node of document.querySelectorAll('output,[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]')) {
-      if (status.length >= 6) break;
       if (!isVisible(node) || credential(node)) continue;
-      const text = norm(textOf(node, true)).slice(0, 400);
-      if (text && !status.includes(text)) status.push(text);
+      const text = norm(textOf(node, true));
+      if (!text || status.includes(text)) continue;
+      if (status.length >= 6) { truncated = true; break; }
+      if (text.length > 400) truncated = true;
+      const sample = text.slice(0, 400);
+      if (!status.includes(sample)) status.push(sample);
     }
-    return status;
+    return { status, ...(truncated && { statusTruncated: true }) };
   };
   const feedback = () => {
-    const status = visibleStatus();
+    let truncated = false;
+    const clip = (text, limit) => {
+      if (text.length > limit) truncated = true;
+      return text.slice(0, limit);
+    };
     const choices = [];
     for (const node of document.querySelectorAll('select')) {
-      if (choices.length >= 8) break;
       if (!isVisible(node) || credential(node)) continue;
-      const options = Array.prototype.slice.call(node.options).filter(option => !option.closest('[hidden]')).slice(0, 15).map(option => ({
-        label: norm(option.label).slice(0, 100), value: String(option.value).slice(0, 100),
-        selected: option.selected, disabled: option.matches(':disabled'),
-      }));
-      choices.push({ name: nameOf(node, roleOf(node)).slice(0, 120), options });
+      if (choices.length >= 8) { truncated = true; break; }
+      const options = [];
+      for (const option of node.options) {
+        if (option.closest('[hidden]')) continue;
+        if (options.length >= 15) { truncated = true; break; }
+        options.push({
+          label: clip(norm(option.label), 100), value: clip(String(option.value), 100),
+          selected: option.selected, disabled: option.matches(':disabled'),
+        });
+      }
+      choices.push({ name: clip(nameOf(node, roleOf(node)), 120), options });
     }
-    return { status, choices, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
+    return { ...visibleStatus(), choices, ...(truncated && { choicesTruncated: true }),
+      busy: Boolean(document.querySelector('[aria-busy="true"]')) };
   };
   const run = async () => {
     if (request.kind === 'feedback') return { ok: true, feedback: feedback() };
