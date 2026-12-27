@@ -1,4 +1,6 @@
 node_modules/
+/lib/browser-use/programs.js
+/lib/browser-use/browser-program-worker.js
 .state/
 dist/
 /adapters/camoufox/extension/
