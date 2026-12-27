@@ -45,9 +45,24 @@ const lazy_html = `${page_html}
     }, 90);
   }, { passive: true });
 </script>`;
+// A variant with one input behind a cover layer and a control that removes it.
+const cover_html = `${page_html}
+<input id="covered-title" type="text" aria-label="被遮挡标题">
+<button id="remove-cover" type="button">移除遮挡</button>
+<div id="cover" style="position:fixed;background:rgba(0,0,0,.55);z-index:2147483000"></div>
+<script>
+  (() => {
+    const cover = document.getElementById('cover'), covered = document.getElementById('covered-title');
+    const place = () => { const r = covered.getBoundingClientRect(); cover.style.left = r.x + 'px'; cover.style.top = r.y + 'px'; cover.style.width = r.width + 'px'; cover.style.height = r.height + 'px'; };
+    place(); addEventListener('resize', place); addEventListener('scroll', place, { passive: true });
+    document.getElementById('remove-cover').addEventListener('click', () => cover.remove());
+    window.__coverWrites = 0;
+    covered.addEventListener('input', () => { window.__coverWrites += 1; });
+  })();
+</script>`;
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(req.url?.startsWith('/lazy') ? lazy_html : page_html);
+  res.end(req.url?.startsWith('/lazy') ? lazy_html : req.url?.startsWith('/cover') ? cover_html : page_html);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -466,6 +481,56 @@ try {
       && /可能已经改变页面/.test(lazyRun.next) && /调整剩余计划/.test(lazyRun.next)
       && !/页面没有因此变化/.test(lazyRun.next) && lazyState.checked === false && lazyState.block > 0,
     JSON.stringify({ status: lazyRun.status, completed: lazyRun.completed, stopped: lazyRun.stopped, next: lazyRun.next, lazyState }));
+
+  // --- a cover layer over an input must stop the write (single, batch, plan) -
+  const coverUrl = `${url}cover`;
+  const coverPage = await context.newPage();
+  await coverPage.goto(coverUrl);
+  await coverPage.bringToFront();
+  const coverId = (await until(async () => (await call({ action: 'list_pages' })).pages.find(item => item.url === coverUrl))).id;
+  await call({ action: 'observe', pageId: coverId, baseline: 'none' });
+  const coverState = () => coverPage.evaluate(() => ({
+    value: document.getElementById('covered-title').value,
+    writes: window.__coverWrites,
+    covered: Boolean(document.getElementById('cover')),
+  }));
+  const attempt = (args) => call(args).then(result => ({ result }), error => ({ error: error.message }));
+  const single = await attempt({ action: 'fill', pageId: coverId, selector: '#covered-title', text: '不应写入' });
+  const batch = await attempt({ action: 'batch', pageId: coverId, steps: [{ action: 'fill', selector: '#covered-title', text: '不应写入' }] });
+  const planned = await attempt({ action: 'run', pageId: coverId, operationId: 'e2e-cover-plan', plan: { version: 1, steps: [
+    { action: 'fill', selector: '#covered-title', text: '不应写入', expect: { selector: '#covered-title', state: 'value', text: '不应写入' } },
+  ] } });
+  const occludedState = await coverState();
+  check('a_cover_layer_over_an_input_stops_a_single_step_a_batch_and_a_plan',
+    /TARGET_OCCLUDED/.test(single.error ?? '') && /TARGET_OCCLUDED/.test(batch.error ?? JSON.stringify(batch.result ?? {}))
+      && planned.result?.status === 'stopped' && planned.result?.completed?.[0]?.outcome === 'not_sent'
+      && occludedState.value === '' && occludedState.writes === 0 && occludedState.covered === true,
+    JSON.stringify({ single, batch, planned, occludedState }));
+
+  // The same page, an uncovered control: no false rejection.
+  const uncovered = await attempt({ action: 'fill', pageId: coverId, selector: '#title', text: '未被遮挡' });
+  check('an_uncovered_control_on_the_same_page_still_takes_the_write',
+    !uncovered.error && (await coverPage.locator('#title').inputValue()) === '未被遮挡',
+    JSON.stringify(uncovered));
+
+  // The same refusal with the trajectory animation switched off.
+  await worker.evaluate(() => chrome.storage.local.set({ trajectory: 'off' }));
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const offAttempt = await attempt({ action: 'fill', pageId: coverId, selector: '#covered-title', text: '关闭档也不应写入' });
+  const offState = await coverState();
+  check('the_cover_refusal_does_not_depend_on_the_trajectory_tier',
+    /TARGET_OCCLUDED/.test(offAttempt.error ?? '') && offState.value === '' && offState.writes === 0,
+    JSON.stringify({ offAttempt, offState }));
+  await worker.evaluate(() => chrome.storage.local.set({ trajectory: 'full' }));
+  await new Promise(resolve => setTimeout(resolve, 400));
+
+  // After the cover is gone, the next action writes exactly once.
+  await call({ action: 'click', pageId: coverId, selector: '#remove-cover' });
+  const after = await attempt({ action: 'fill', pageId: coverId, selector: '#covered-title', text: '解除后一次' });
+  const finalState = await coverState();
+  check('after_the_cover_is_removed_a_new_action_writes_exactly_once',
+    !after.error && finalState.covered === false && finalState.value === '解除后一次' && finalState.writes === 1,
+    JSON.stringify({ after, finalState }));
 
   // --- the local trial entry exits by itself after a successful run --------
   const trialRun = await new Promise(resolve => {

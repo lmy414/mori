@@ -396,6 +396,14 @@ async function marked(p, frameId, proof, pointer = false, visual = {}) {
         }
       }
       const animated = visual.diagnose ? performance.now() : 0;
+      if (!pointer) {
+        // A native input has no pointer path to re-measure, so hold the target
+        // still across one frame before anything is typed into it.
+        const first = el.getBoundingClientRect();
+        await new Promise(resolve => { let done = false; const finish = () => { if (!done) { done = true; resolve(); } }; requestAnimationFrame(finish); setTimeout(finish, 50); });
+        const second = el.getBoundingClientRect();
+        if (Math.hypot(second.x - first.x, second.y - first.y) > 3 || Math.abs(second.width - first.width) > 3 || Math.abs(second.height - first.height) > 3) throw Error('STALE_TARGET：目标在最后检查期间发生位移，请重新观察。');
+      }
       if (visual.action) el.focus({ preventScroll: true });
       if (visual.action) await tools.run({ action: 'native_validate', operationId: proof.operationId, expectedModalState: visual.expectedModalState });
       if (!pointer) return { ok: true, value: true };
@@ -489,6 +497,9 @@ async function native(p, a) {
       if (current.satisfied || current.mixed) throw Error('CONDITION_FORMAT_AMBIGUOUS：派发前格式状态已变化。');
     }
     activeSignal?.throwIfAborted();
+    // The last check before any key or text goes in: the target must still be
+    // the same live node, visible, enabled, reachable and focused.
+    await runPage(p, prep.frameId, { action: 'native_validate', operationId: prep.proof.operationId, expectedModalState: a.expectedModalState });
     markDispatched();
     if (['clear', 'fill'].includes(a.action)) { await pressKey(p.tabId, 'Control+A'); if (a.action === 'clear' || !a.text) await pressKey(p.tabId, 'Backspace'); }
     if (['fill','type','insert_text'].includes(a.action)&&a.text) await cdp(p.tabId, 'Input.insertText', { text: a.text });

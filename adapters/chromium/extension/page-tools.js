@@ -425,19 +425,20 @@
       }
       const { start, parts, container } = textRange(el, condition.text);
       const selected = selectedRange(el, condition.text, start);
-      const focused = el.getRootNode().activeElement === el;
-      if (condition.state === "selected") return { satisfied: selected, focused, ref };
+      const focused2 = el.getRootNode().activeElement === el;
+      if (condition.state === "selected") return { satisfied: selected, focused: focused2, ref };
       const values = parts.map(({ node }) => {
         const css = getComputedStyle(node.parentElement);
         if (condition.state === "bold") return Number(css.fontWeight) >= 600 || css.fontWeight === "bold";
         if (condition.state === "italic") return /^(italic|oblique)/.test(css.fontStyle);
         return getComputedStyle(container).textAlign === "center";
       });
-      return { satisfied: values.every(Boolean), mixed: values.some(Boolean) && !values.every(Boolean), selected, focused, ref };
+      return { satisfied: values.every(Boolean), mixed: values.some(Boolean) && !values.every(Boolean), selected, focused: focused2, ref };
     }
     function edit(el, value, expectedModalState) {
       if (states(el).disabled || states(el).readOnly) throw Error("TARGET_NOT_EDITABLE\uFF1A\u76EE\u6807\u8F93\u5165\u6846\u4E0D\u53EF\u7F16\u8F91\u3002");
       el.focus();
+      assertFocused(el);
       assertModalState(expectedModalState);
       if (el.isContentEditable) throw Error("NATIVE_INPUT_REQUIRED\uFF1A\u5BCC\u6587\u672C\u5FC5\u987B\u4F7F\u7528\u539F\u751F\u8F93\u5165\u3002");
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -467,6 +468,7 @@
         }
       }
       el.focus();
+      assertFocused(el);
       assertModalState(a.expectedModalState);
       markMutated();
       const expected = replace ? text : value.slice(0, start) + text + value.slice(end);
@@ -508,6 +510,7 @@
         metaKey: parts.includes("Meta")
       };
       el.focus();
+      assertFocused(el);
       markMutated();
       el.dispatchEvent(new KeyboardEvent("keydown", options));
       el.dispatchEvent(new KeyboardEvent("keyup", options));
@@ -562,6 +565,49 @@
         if (!modalIds.has(el)) modalIds.set(el, crypto.randomUUID());
         return modalIds.get(el);
       });
+    }
+    const rectOf = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    const moved = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) > 3 || Math.abs(a.width - b.width) > 3 || Math.abs(a.height - b.height) > 3;
+    function hitIsTarget(el, hit) {
+      if (!hit) return false;
+      if (hit === el || el.contains?.(hit) === true) return true;
+      for (let root = el.getRootNode?.(); root && root.host; root = root.host.getRootNode?.()) if (root.host === hit) return true;
+      return false;
+    }
+    function occluded(el) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return true;
+      return !hitIsTarget(el, document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((node) => !insideOverlay(node)));
+    }
+    const focused = (el) => (el.getRootNode().activeElement ?? document.activeElement) === el;
+    const nextFrame = () => new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (!done) {
+          done = true;
+          resolve();
+        }
+      };
+      requestAnimationFrame(finish);
+      setTimeout(finish, 50);
+    });
+    async function verifyEffect(el, a, options = {}) {
+      const { requireFocus = false, requirePointer = true, signature: expected = null, rect = null } = options;
+      if (!el.isConnected || expected && signature(el) !== expected) throw Error("STALE_TARGET\uFF1A\u76EE\u6807\u5728\u6700\u540E\u68C0\u67E5\u524D\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
+      if (!visible(el)) throw Error("TARGET_HIDDEN\uFF1A\u76EE\u6807\u5DF2\u9690\u85CF\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
+      if (states(el).disabled || el.closest("[inert]")) throw Error("TARGET_DISABLED\uFF1A\u76EE\u6807\u4E0D\u53EF\u64CD\u4F5C\u3002");
+      const before = rectOf(el);
+      if (rect && moved(before, rect)) throw Error("STALE_TARGET\uFF1A\u76EE\u6807\u4F4D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
+      await nextFrame();
+      if (!el.isConnected || moved(rectOf(el), before)) throw Error("STALE_TARGET\uFF1A\u76EE\u6807\u5728\u6700\u540E\u68C0\u67E5\u671F\u95F4\u53D1\u751F\u4F4D\u79FB\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
+      if (requirePointer && occluded(el)) throw Error("TARGET_OCCLUDED\uFF1A\u76EE\u6807\u88AB\u906E\u6321\uFF0C\u771F\u5B9E\u64CD\u4F5C\u65E0\u6CD5\u5230\u8FBE\u3002");
+      if (requireFocus && !focused(el)) throw Error("TARGET_NOT_FOCUSED\uFF1A\u76EE\u6807\u6CA1\u6709\u83B7\u5F97\u7126\u70B9\uFF0C\u8F93\u5165\u53EF\u80FD\u9001\u5230\u522B\u5904\u3002");
+    }
+    function assertFocused(el) {
+      if (!focused(el)) throw Error("TARGET_NOT_FOCUSED\uFF1A\u76EE\u6807\u6CA1\u6709\u83B7\u5F97\u7126\u70B9\uFF0C\u8F93\u5165\u53EF\u80FD\u9001\u5230\u522B\u5904\u3002");
     }
     let runDepth = 0;
     let mutated = false;
@@ -684,6 +730,8 @@
         if (!el2?.isConnected || el2.getAttribute(record.attribute) !== a.operationId || signature(el2) !== record.signature) throw Error("STALE_REF\uFF1A\u539F\u751F\u64CD\u4F5C\u76EE\u6807\u5DF2\u53D8\u5316\u3002");
         if (!visible(el2)) throw Error("TARGET_HIDDEN\uFF1A\u76EE\u6807\u5DF2\u9690\u85CF\u3002");
         if (states(el2).disabled || el2.closest("[inert]")) throw Error("TARGET_DISABLED\uFF1A\u76EE\u6807\u4E0D\u53EF\u64CD\u4F5C\u3002");
+        if (record.action !== "press" && occluded(el2)) throw Error("TARGET_OCCLUDED\uFF1A\u76EE\u6807\u88AB\u906E\u6321\uFF0C\u771F\u5B9E\u64CD\u4F5C\u65E0\u6CD5\u5230\u8FBE\u3002");
+        if (["fill", "type", "insert_text", "clear", "press"].includes(record.action) && !focused(el2)) throw Error("TARGET_NOT_FOCUSED\uFF1A\u76EE\u6807\u6CA1\u6709\u83B7\u5F97\u7126\u70B9\uFF0C\u8F93\u5165\u53EF\u80FD\u9001\u5230\u522B\u5904\u3002");
         return { ok: true };
       }
       if (a.action === "native_release" || a.action === "native_finish") {
@@ -725,12 +773,18 @@
       if (!el || insideOverlay(el)) throw Error("EXPLICIT_TARGET_REQUIRED\uFF1A\u8BF7\u6307\u5B9A\u7F51\u9875\u5185\u7684\u63A7\u4EF6\u3002");
       const before = describe(el);
       if (before.states.disabled) throw Error("TARGET_DISABLED\uFF1A\u76EE\u6807\u5904\u4E8E\u7981\u7528\u72B6\u6001\u3002");
+      const targetSignature = signature(el);
       el.scrollIntoView({ block: "center", inline: "nearest" });
       const approach = notifyVisual({ ...a, visualTarget: visualTarget(el, before.name) }, el);
       if (approach) {
         await approach;
         if (!el.isConnected || locate({ ...a, ref: before.ref }) !== el || states(el).disabled) throw Error("STALE_TARGET\uFF1A\u9875\u9762\u64CD\u4F5C\u76EE\u6807\u5DF2\u53D8\u5316\u3002");
       }
+      const preparedRect = rectOf(el);
+      assertModalState(a.expectedModalState);
+      const needsFocus = ["fill", "type", "insert_text", "clear", "press"].includes(a.action);
+      if (needsFocus) el.focus({ preventScroll: true });
+      await verifyEffect(el, a, { requireFocus: needsFocus, requirePointer: a.action !== "press", signature: targetSignature, rect: preparedRect });
       assertModalState(a.expectedModalState);
       let domEdit;
       if (a.action === "click") {
