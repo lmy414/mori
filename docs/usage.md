@@ -2,7 +2,7 @@
 
 # Mori 使用手册
 
-首次使用请先[安装扩展和本机服务](installation.md)。只想从外部客户端操作浏览器时，按 [MCP 连接器指南](mcp.md)复制配置，再看[标准操作流程](#标准操作流程)。
+首次使用请先[安装扩展和本机服务](installation.md)。只想从外部客户端操作浏览器时，按 [MCP 连接器指南](mcp.md)复制配置，再看[默认浏览器工具](#默认浏览器工具)。
 
 ## 在侧栏和本地接续对话
 
@@ -79,6 +79,10 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 `sessions` 列出已接入的对话。加上 Agent 标识后，还会查询当前目录的原生会话。只支持新建会话的客户端可在启动参数末尾指定已有的 Mori `sessionId`。代理通过标准输入输出通信。
 
 通过代理加入同一会话时，两个入口共用一个 Agent 进程。原先由其他客户端独立启动的会话能否恢复，取决于 Agent 的能力和写入锁。只接入 MCP（Model Context Protocol，模型上下文协议）时，侧栏能显示浏览器任务，无法直接读取客户端的聊天记录。部分 Agent 忽略 ACP 传入的 MCP 服务，需要在 Agent 内单独配置浏览器工具。
+
+## 默认浏览器工具
+
+Chrome 和 Edge 中，外部 MCP 和原生侧栏都使用 [Browser Use](mcp.md#默认工具)。先用 `observe` 确认任务页，在一次 `execute` 中完成一个子目标并核对新结果。下面的旧动作参数适用于显式启用 `MORI_BROWSER_TOOLS=legacy` 的兼容模式。
 
 ## 批量操作与标签页
 

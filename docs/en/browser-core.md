@@ -29,6 +29,9 @@ The [manifest](../../vendor/minimax-code/core.json) pins [the upstream revision]
 | File | Scope |
 | --- | --- |
 | `packages/browser-core/src/` | 61 source files from 0.2.1, including transport contracts, semantic snapshots, refs, actionability, dialogs, write ledger and program ops. Excludes the ordinary script worker `browser-script-worker.ts`. |
+| `browser-core.ts`, `program/ops.ts`, `program/page-script.ts` | Read review facts from the actual target and recheck after pointer motion. Attach bounded live status and choices to observations. |
+| `browser-form-state.ts` | Redact payment, hidden, file and authentication field values. |
+| `lib/browser-use/host.mjs`, `lib/browser-use/mcp.mjs` | Mori integration. Tool guidance follows [upstream Browser Programs](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/browser-programs.md) and `local-browser-program.ts`, limited to supported operations. |
 | `browser-query.ts` | Return the requested rows and `nextOffset` without copying additional rows to disk. |
 | `program/page-script.ts` | Exclude the labelled control from native label text so option text cannot break exact matches. |
 | `program/ops.ts` | Check obstruction before input and selection. Recheck node, frame, position and link after pointer motion. |

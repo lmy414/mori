@@ -6,14 +6,14 @@ Use Claude Code, Codex, Cursor, OpenCode or VS Code with tabs in your signed-in 
 
 For sidebar chat, [choose an ACP agent](usage.md#shared-agent-conversations). To continue a conversation in another client, use the [ACP proxy](agent-sessions.md). MCP alone provides browser tools.
 
-The local program interface (`observe` / `run` / `result`) is described in [Local program interface](local-actions.md).
+Browser Use is the default. The original `emao_browser` tool and [local program interface](local-actions.md) remain available in compatibility mode.
 
 ## Copy the local configuration
 
 1. [Install the host and extension](installation.md). Check the connection in **Settings → Connection**.
 2. Open **Settings → Tools & MCP → MCP connector**. Choose the client format and click **Copy config**.
 3. Merge the `emao-browser` entry into your existing settings. Keep other servers. Update an existing entry with that name instead of adding it twice.
-4. Reconnect the MCP server in the client and look for `emao_browser` in its tool list. Try a request with the sidebar closed.
+4. Reconnect the MCP server in the client and check that the tool list contains only `observe` and `execute`. Try a request with the sidebar closed.
 
 | Client | Typical configuration file | Section |
 | --- | --- | --- |
@@ -67,7 +67,29 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 }
 ```
 
-## Try a read-only request
+## Default tools
+
+The external MCP server and the server injected into the sidebar share a tool contract. Use `observe` to open the requested HTTP(S) address or inspect the current task page. It returns controls, refs, visible status and select choices. When multiple browsers are connected with no binding, choose a returned `browserId`. Omit `taskId` unless the caller provided it.
+
+```json
+{"url":"https://example.org/","mode":"outline"}
+```
+
+Call `execute` with a unique `operationId` and an async JavaScript function body. Use one program per subgoal. Read new controls with `await page.observe()` inside the program. Locate controls by their actual labels, wait for a distinct completion condition that excludes stale results and return a small JSON conclusion. Programs support branches, loops, selection, form input, scrolling and waits. The guest has no direct access to files, network, page JavaScript or raw debugging commands.
+
+```json
+{"operationId":"read-title","code":"const page = await browser.page(); return await page.title();"}
+```
+
+Check `writes` and the program’s `value`. The sampled `feedback.status` and `feedback.choices` describe page state. A dispatched click alone cannot prove completion. Observe again after handback, reconnect or navigation. After an interruption use `observe` with the same `operationId` to check the receipt. Never replay uncertain writes.
+
+If confirmation is required, explain the target and consequences. With the user's consent, call `execute` in the original scope with the pending `operationId` and `confirmId` alone. Mori opens an extension window. Review the site, target and any cost before selecting **Allow once**. Closing the window declines. Only the pending action can run. Earlier writes and later code do not run again.
+
+## Compatibility mode
+
+Browser Use requires a Chromium extension advertising `browserUse: 1`. Firefox and Camoufox lack the required transport and return `UNSUPPORTED_TRANSPORT`. To keep using the following actions, set `MORI_BROWSER_TOOLS=legacy` in the MCP process environment and reconnect. Remove the variable and reconnect to restore the defaults.
+
+### Try a read-only request in compatibility mode
 
 Send this prompt in the external client.
 

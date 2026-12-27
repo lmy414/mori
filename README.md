@@ -44,7 +44,7 @@ Mori’s sidebar and settings are built with [Tone UI](https://github.com/realch
 - **Page references**. Highlight a passage or pick an element. Hold Shift to select several. Preview references before sending. Agents with image support can also receive cropped screenshots when available.
 - **Conversation workspaces**. Search history by page title or URL. Reopening a conversation reuses matching tabs and opens missing pages. Mori attempts to discard eligible inactive tabs after 30 idle minutes.
 - **Local agents**. Connect Codex, Claude Code, OpenCode, or a custom ACP command in Settings. Mori starts the default agent and negotiates its capabilities when the browser connects to the local service.
-- **Unified multi-engine bridge**: One `emao_browser` tool and local protocol across Chromium (Chrome, Edge), Firefox, and Camoufox.
+- **Browser control** uses `observe` and `execute` by default on Chrome and Edge. Firefox and Camoufox actions remain available in compatibility mode.
 - **Semantic snapshots and version checks**: Computes accessible roles, names, context, and states with `dom-accessibility-api`. Every action validates `pageId` and `revision` to avoid clicking stale elements or the wrong tab.
 - **Automatic tab grouping**: Newly opened tabs and first-interacted ungrouped tabs are grouped into the current session's `AI` group. Pinned tabs and existing user groups stay untouched. Firefox and Camoufox isolate groups per container identity.
 - **Synchronized visual overlay**: On visible tabs with overlay enabled, a virtual pointer glides along an eased Bezier curve to the target before dispatching the click, paired with ripple feedback, a floating presence bar with a Pause button, and automatic hiding during screenshots.
@@ -124,9 +124,9 @@ For manual setup, replace `<path-to-mori>` with the absolute path to your checko
 }
 ```
 
-The client discovers the `emao_browser` tool. Keep the browser running with the extension enabled, close the sidebar, and try this prompt in your external agent.
+The client discovers [`observe` and `execute`](docs/en/mcp.md). Keep Chrome or Edge running with the extension enabled, close the sidebar, and try this prompt in your external agent.
 
-> Use Mori to list connected browsers. If there are several, ask me to choose one. Then list its open tabs with titles and URLs.
+> Use Mori to open https://example.org/ and tell me the page title.
 
 ## Common CLI Commands
 
@@ -154,7 +154,7 @@ After `npm link`, use `mori` in place of `node bin/emao-browser.mjs` and `mori-m
 | [Installation & Setup](docs/en/installation.md) | Native Messaging registration, Chrome/Edge/Firefox/Camoufox setup, environment variables, and MCP client config |
 | [MCP Connector](docs/en/mcp.md) | Claude Code, Cursor, Codex, OpenCode and VS Code setup, first call and troubleshooting |
 | [Sessions & Workspaces](docs/en/agent-sessions.md) | ACP proxy, session continuity, linked pages, idle tabs and task cleanup |
-| [Usage Guide](docs/en/usage.md) | `emao_browser` workflow, full action reference, semantic snapshots, tab groups, overlay settings, and spend guard |
+| [Usage Guide](docs/en/usage.md) | Browser Use, compatibility mode, tab groups, overlay settings and spend guard |
 | [Local Protocol](docs/en/protocol.md) | Broker HTTP/WebSocket endpoints, Native Messaging handshake, identity isolation, cancellation, and pause rules |
 | [UI & Visual Design Spec](docs/en/ui-design-spec.md) | Sidebar, settings, theme tokens and synchronized pointer easing curves |
 | [Development & Release](docs/en/development.md) | Repository layout, build & lint commands, real-browser regression tests, packaging, AMO signing, and troubleshooting |

@@ -33,6 +33,12 @@ Broker 只监听 `127.0.0.1`。HTTP 请求使用 `Authorization: Bearer <token>`
 
 `new` 或 `join` 成功后，连接订阅返回的 `sessionId`。带扩展来源的连接每次只订阅一个会话，不能通过 `mcpServers` 指定本机命令。`prompt`、`cancel`、`permission`、`config` 和 `mode` 需要先订阅会话。`detach` 只取消订阅。`preview` 可读取本地缓存，`organize` 管理标题、置顶、归档和本地删除。`pages` 查询关联页面，`task` 接受 `task_keep`、`task_pause` 和 `task_cleanup`。
 
+### Browser Use
+
+默认 MCP 工具 `observe` 和 `execute` 分别调用 `browser_use_observe` 和 `browser_use_execute`。由服务端绑定会话，原有会话与身份校验照常生效。Chromium 扩展要同时提供 `browserUse: 1` 和 `browserTransport: 1`。受控页面的调试、轨迹、重新观察和单次确认通过私有连接传递，工具不接受协议方法或通道 ID。
+
+`execute` 返回 `status`、`operationId`、`ops`、`writes` 和可用结果。状态为 `completed`、`stopped`、`confirmation_required` 或 `unknown`。回执日志单独存放在状态目录的 `browser-use/program-journal.json`，只记录摘要、计数、时间和状态。重启后原始输出不可恢复。15 分钟有效期内原编号不会重放。
+
 ### 会话与任务标识
 
 MCP 服务优先读取 `EMAO_AGENT_SESSION_ID`，其次读取调用元数据 `_meta["ai.opencode/sessionID"]`，最后使用进程启动时生成的 UUID。`bind` 和 `unbind` 按这个标识管理默认浏览器。同一进程缺少会话元数据时，多个对话会共用默认绑定。已关联浏览器身份的 ACP 会话不能通过传入其他 `browserId` 切换身份。

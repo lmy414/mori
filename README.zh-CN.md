@@ -44,7 +44,7 @@ Mori 的侧栏和设置页基于 [Tone UI](https://github.com/realchendahuang/to
 - **选择网页内容**。划选正文或点击“选元素”。按住 Shift 可连续选择。发送前可预览引用，支持图片的 Agent 还能收到可用的局部截图。
 - **会话工作区**。按网页标题或网址查找历史会话。重新打开时，Mori 会复用已有标签页，补开缺少的网页。非活动工作区的网页默认空闲 30 分钟后尝试休眠。
 - **本地 Agent**。在设置中接入 Codex、Claude Code、OpenCode 或自定义 ACP 命令。浏览器连接本机服务后，Mori 会预先启动默认 Agent 并完成握手。
-- **多内核统一接口**：一套 `emao_browser` 工具和本地协议，覆盖 Chrome、Edge、Firefox 和 Camoufox。
+- **浏览器控制**。Chrome 和 Edge 默认使用 `observe`、`execute`。Firefox 和 Camoufox 的原有操作可在兼容模式中使用。
 - **语义快照与版本校验**：基于 `dom-accessibility-api` 提取控件角色、名称、上下文和状态。操作时校验 `pageId` 和 `revision`，避免误点过期元素或错误标签页。
 - **自动标签分组**：新建页和首次交互的未分组页自动归入当前会话的 `AI` 分组，保留固定页和用户原有分组。Firefox 和 Camoufox 按容器身份隔离分组。
 - **可视化操作覆层**：前台标签页启用覆层时，虚拟指针沿贝塞尔弧线平滑移动到目标，落地瞬间派发点击并显示波纹。悬浮状态条自带“暂停”按钮，截图默认自动隐藏覆层。
@@ -124,9 +124,9 @@ node bin/emao-browser.mjs status
 }
 ```
 
-客户端连接后会发现 `emao_browser` 工具。保持浏览器和扩展运行，关闭侧栏，在外部 Agent 中试试这条指令。
+客户端默认提供 [`observe` 和 `execute`](docs/mcp.md)。保持 Chrome 或 Edge 和扩展运行，关闭侧栏，在外部 Agent 中试试这条指令。
 
-> 用 Mori 列出在线浏览器。如果有多个，先让我选一个。然后列出标签页，告诉我每页的标题和网址。
+> 用 Mori 打开 https://example.org/，告诉我网页标题。
 
 ## 常用 CLI 命令
 
@@ -154,7 +154,7 @@ node bin/emao-browser.mjs call '{"action":"browsers"}'
 | [安装与配置指南](docs/installation.md) | Windows Native Messaging 注册、Chrome/Edge/Firefox/Camoufox 安装、环境变量与 MCP 客户端接入 |
 | [MCP 连接器](docs/mcp.md) | Claude Code、Cursor、Codex、OpenCode 和 VS Code 配置，首次调用与排错 |
 | [会话与工作区](docs/agent-sessions.md) | ACP 代理、会话接续、网页关联、休眠与临时页回收 |
-| [使用手册](docs/usage.md) | `emao_browser` 工作流、全部动作与参数说明、语义快照、标签分组、操作覆层和花费确认 |
+| [使用手册](docs/usage.md) | Browser Use、兼容模式、标签分组、操作覆层和花费确认 |
 | [本地通信协议](docs/protocol.md) | Broker HTTP 与 WebSocket 接口、Native Messaging 握手、身份隔离和取消语义 |
 | [扩展界面与视觉规范](docs/ui-design-spec.md) | 侧栏、设置页、选择模式、明暗主题和网页覆层 |
 | [开发、测试与发布](docs/development.md) | 目录结构、构建与校验、三端真实浏览器回归测试、打包签名和常见问题排查 |
