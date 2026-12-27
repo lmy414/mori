@@ -301,7 +301,7 @@ async function target(a) {
   }
   if (!p) throw Error('STALE_TARGET：页面已关闭或浏览器已重启，请重新 list_pages。');
   if (a.revision !== undefined && a.revision !== p.revision) throw Error('STALE_TARGET：页面已跳转，请重新 snapshot。');
-  if (navigating.has(p.tabId) && !['navigate','reload','close_page','focus'].includes(a.action)) throw Error('STALE_TARGET：页面正在跳转，请重新 snapshot。');
+  if (navigating.has(p.tabId) && !['navigate','reload','close_page','focus','handle_dialog'].includes(a.action)) throw Error('STALE_TARGET：页面正在跳转，请重新 snapshot。');
   return p;
 }
 async function script(p, frameId, func, args = [], world = 'ISOLATED', cleanup = false) {
@@ -585,6 +585,16 @@ async function evaluate(p, a) {
   } finally { await script(p, frameId, attr => { document.documentElement.removeAttribute(attr); return { ok: true, value: true }; }, [attribute], 'ISOLATED', true).catch(() => {}); }
 }
 async function navigate(p, url, signal) {
+  // A parser-blocking native dialog can prevent both the commit event and
+  // status=complete. Stop just the listeners/polling, never repeat navigation.
+  await watchDialog(p.tabId);
+  const waiting = new AbortController();
+  try {
+    await raceDialog(p.tabId, () => waitForNavigation(p, url, AbortSignal.any([signal, waiting.signal])));
+  } finally { waiting.abort(); }
+}
+async function waitForNavigation(p, url, signal) {
+  signal.throwIfAborted();
   await new Promise((resolve, reject) => {
     const events = [chrome.webNavigation.onCommitted, chrome.webNavigation.onReferenceFragmentUpdated];
     const done = d => { if (d.tabId === p.tabId && d.frameId === 0) finish(); };
@@ -603,6 +613,7 @@ async function settle(tabId, signal, url) {
   const until = Date.now() + 25000;
   while (Date.now() < until) {
     signal?.throwIfAborted?.();
+    if (dialogOpen(tabId)) throw Error('DIALOG_OPEN：新页面正在等待确认，请用 list_pages 核对目标并处理弹窗，禁止重放。');
     const tab = await waitForBrowser(() => chrome.tabs.get(tabId).catch(() => null), signal, '等待标签页加载');
     if (!tab) throw Error('STALE_TARGET：页面已关闭，请重新 list_pages。');
     if (tab.status === 'complete' && (!/^https?:/i.test(url) || /^https?:/i.test(tab.url))) return tab;
@@ -636,7 +647,7 @@ async function reusePage(plan, a, settings, autoGroup, signal) {
   let navigated = false, navigationError;
   if (a.url) {
     try { await navigate(p, a.url, signal); navigated = true; }
-    catch (e) { if (signal?.aborted) throw e; navigationError = e.message; }
+    catch (e) { if (signal?.aborted || /^DIALOG_OPEN/.test(e.message)) throw e; navigationError = e.message; }
   }
   const tab = await waitForBrowser(() => chrome.tabs.get(tabId).catch(() => null), signal, '读取任务标签页');
   if (!tab) throw Error('STALE_TARGET：任务工作页已关闭，请重新 list_pages。');
@@ -668,11 +679,18 @@ async function execute(input, signal, batchFeedback) {
   if (a.action === 'new_page') {
     signal.throwIfAborted();
     markDispatched();
-    const t = await waitForBrowser(() => chrome.tabs.create({ url: a.url || 'about:blank', active: a.front ?? settings.defaultNewTabFront }), signal, '新建标签页');
+    // A page can call alert() from its very first script. Page.enable
+    // itself can hang if attached after that script is already blocked.
+    const monitor = managed && /^https?:/i.test(a.url);
+    const t = await waitForBrowser(() => chrome.tabs.create({ url: monitor ? 'about:blank' : a.url || 'about:blank', active: a.front ?? settings.defaultNewTabFront }), signal, '新建标签页');
     signal.throwIfAborted();
     if (managed) await taskTabs.claim(t.id, a, { identity: '' });
     if (autoGroup) await taskTabs.grouping(t.id, () => groups.join(t.id, a, settings));
     if (!managed) return { pageId: pageId(t.id), url: a.url };
+    if (monitor) {
+      await watchDialog(t.id);
+      await raceDialog(t.id, () => waitForBrowser(() => chrome.tabs.update(t.id, { url: a.url }), signal, '打开新页面'));
+    }
     const loaded = await settle(t.id, signal, a.url);
     return { pageId: pageId(t.id), url: loaded?.url || a.url || '', revision: revisions.get(t.id) || 0, reused: false,
       loaded: Boolean(loaded), ...(!loaded && { next: '页面仍在加载，请稍后 snapshot 确认内容。' }) };
@@ -680,7 +698,11 @@ async function execute(input, signal, batchFeedback) {
   const p = await target(a);
   taskTabs.guard(a, { identity: '', tabId: p.tabId });
   if (a.action !== 'click' && !['snapshot', 'find', 'inspect_target', 'wait', 'check_state', 'screenshot'].includes(a.action)) hoverListenerCache.invalidate(p.tabId);
-  if ((batchFeedback?.sequence || batchFeedback?.program) && !['snapshot', 'find'].includes(a.action)) await watchDialog(p.tabId);
+  if (a.action === 'handle_dialog' && typeof a.accept !== 'boolean') {
+    throw Error('DIALOG_DECISION_REQUIRED：请明确指定 accept 为 true 或 false。');
+  }
+  if ((MUTATING_PAGE_ACTIONS.has(a.action) || a.action === 'evaluate' || batchFeedback?.sequence || batchFeedback?.program)
+      && !['snapshot', 'find', 'handle_dialog'].includes(a.action)) await watchDialog(p.tabId);
   if (a.action === 'close_page') { await groups.close(p.tabId); return { pageId: p.id, closed: true }; }
   if (autoGroup && groupedActions.has(a.action)) await taskTabs.grouping(p.tabId, () => groups.join(p.tabId, a, settings));
   signal.throwIfAborted();
@@ -796,7 +818,7 @@ async function executePage(p, a, signal, onDragStart, batchFeedback) {
   else if (['fill','type','insert_text','clear','press'].includes(a.action)) result = await native(p, a);
   else if (['select','check'].includes(a.action)) result = await runPage(p, f, a);
   else if (a.action === 'navigate' || a.action === 'reload') { markDispatched(); await navigate(p, a.action === 'reload' ? undefined : a.url, signal); result = { navigated: true }; }
-  else if (a.action === 'handle_dialog') { markDispatched(); await cdp(p.tabId, 'Page.handleJavaScriptDialog', { accept: a.accept ?? true, promptText: a.text }); return { handled: true, pageId: p.id }; }
+  else if (a.action === 'handle_dialog') { markDispatched(); await cdp(p.tabId, 'Page.handleJavaScriptDialog', { accept: a.accept, promptText: a.text }); return { handled: true, pageId: p.id }; }
   else if (['clipboard_read','clipboard_write'].includes(a.action)) {
     if (a.action === 'clipboard_write') markDispatched();
     const r = await waitForBrowser(() => chrome.runtime.sendNativeMessage('com.emaostudio.browser', { action: a.action, text: a.text }), signal, '等待本机服务'); if (!r.ok) throw Error(r.error); return { ...r, clipboardScope: 'system', pageId: p.id };

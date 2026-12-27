@@ -201,7 +201,7 @@ Chrome 和 Edge 默认返回长边不超过 1280 像素的 JPEG。可用 `maxDim
 | `download` | 点击下载控件并将结果复制到目标路径（Chromium） | `pageId`、`ref` / `selector`、`saveAs` / `saveTo` |
 | `download_url` | 使用浏览器登录态下载指定地址（Chromium） | `pageId`、`src`、`filename`、`saveAs` / `saveTo` |
 | `evaluate`（别名 `eval`） | 执行 JavaScript 表达式或函数 | `pageId`、`script`、`world`（`isolated` / `main`）、`frameId`、`frameRef`、`frame` |
-| `handle_dialog` | 响应浏览器原生弹窗（Chromium） | `pageId`、`accept`、`text` |
+| `handle_dialog` | Chromium 返回 `DIALOG_OPEN` 时先核对已执行的动作。可手动处理弹窗，或按用户决定明确接受或取消。关闭后重新观察，避免重复提交 | `pageId`、`accept`（必须指定 `true` 或 `false`）、`text` |
 
 ## 语义快照与框架路由
 
