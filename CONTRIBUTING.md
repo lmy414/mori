@@ -28,6 +28,16 @@ The install uses npm's public registry with the versions and integrity hashes in
 4. Reproduce on the base commit. Add a failing regression where practical and retest the same input. Include negative cases and the smallest matching fix. Keep its tests, regenerated tracked bundles and relevant docs together. Use a short imperative commit subject describing the effect.
 5. Before pushing, review `git diff --cached`, `git diff --cached --check` and the complete change against `origin/main`. Check file lists, secrets, permissions and unintended changes. Share only sanitized evidence. Push the topic branch and open one PR into `main` using the [template](.github/pull_request_template.md). Append fixes to that PR.
 
+## Reuse and attribution
+
+Before building a complex mechanism, check Mori’s existing code and dependencies for a match. Prefer a proven open-source implementation when it fits the platform and license terms. Weigh added permissions, bundle size and maintenance cost. Explain in the PR what you chose and why, including any concrete obstacle to direct reuse.
+
+When you draw on outside work, add a short note near the function or module. Describe what you used and what changed locally. For third-party code, verify and cite the license. Preserve required license texts, copyright and attribution notices in source and distributions, updating [third-party notices](THIRD_PARTY_NOTICES.md) as needed.
+
+- For a **direct copy** or **adapted port**, say which and cite the project, exact release or full commit, file and symbol.
+- For a **dependency**, name the package and API and pin the resolved version in the lockfile.
+- For **architecture only**, credit the idea and cite the relevant section, such as “现在的基本流程” in [gaocegege’s Browser Use article](https://gaocegege.com/Blog/genai/browser-use-evolution). If the idea comes from a public repository such as [MiniMax Code](https://github.com/MiniMax-AI/minimax-code), cite the exact release or full commit, file and symbol you inspected. These examples illustrate attribution only. Do not copy article text or use private implementations.
+
 ## Review and recovery
 
 Start the PR body with exactly `Closes #N` on its own line, replacing N with the open issue number. Reference earlier issues, PRs or evidence freely for context. Use a closing directive only on the first line, even for the same issue. Keep closing keywords out of commits. Verify the **Development** panel. Check the latest revision with `gh pr view --json baseRefName,headRefOid,closingIssuesReferences,mergeable,reviewDecision,reviews,statusCheckRollup` and inspect review threads. Record command results, environment, failures, skipped checks, risks and rollback in the PR. A passing check does not grant approval.
