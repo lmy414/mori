@@ -200,12 +200,10 @@ Open Settings from the sidebar, then choose Browser Automation. The extension sa
 | Idle cleanup | Reclaim abandoned temporary pages after 5, 15, 30 or 60 idle minutes | 15 minutes |
 | Inactive workspace tabs | Discard eligible background pages while keeping tabs. Choose 15, 30 or 60 minutes, or disable | 30 minutes |
 | Default new tab mode | Open new tabs in the background or foreground | Background |
-| Virtual pointer & trail | Render the pointer, motion trail, and target highlight on active tabs | On (Chromium / Firefox), Off (Camoufox) |
+| Action trajectory | Choose full animation, reduced animation or off. All three keep the Stop button | Full in Chromium and Firefox, off in Camoufox |
 | Hide overlay on screenshot | Temporarily hide the overlay while taking screenshots | On |
 | Group name prefix | Prefix for AI tab group titles (client name is appended automatically) | `AI` |
 | Group color | Auto-rotate or pick a fixed tab group color | Auto |
-| Pointer motion style | Smooth (280–520 ms), Snappy (0.55x), or Off | Smooth |
-| Presence bar & pause button | Floating status bar with an instant Pause button that dodges the pointer | On |
 
 ### Per-Call Overrides
 
@@ -213,14 +211,14 @@ Any single tool call can override the automation defaults.
 
 - `front: true | false` — override tab foreground/background placement for `new_page` / `open`.
 - `autoGroup: true | false` — override automatic tab grouping for this call.
-- `overlay: true | false` — override overlay visibility for this call.
+- Pass `overlay: false` to hide the pointer for this call. `true` respects the selected tier. The Stop button remains available during edits and waits.
 - `showOverlay: true | false` — keep or hide the overlay during `screenshot`.
 
 ### Synchronized Pointer & Pause
 
-When a visible tab has both overlay and pointer motion enabled, interactive actions wait for the virtual pointer to reach the target along its eased Bezier curve, then dispatch the real action on arrival. Background tabs and `prefers-reduced-motion: reduce` skip waiting immediately.
+In full mode a visible tab waits for the virtual pointer to land before clicking, typing or hovering. Reduced mode shows a stationary pointer. Turning animation off hides the pointer and trail. When you switch it back on, they return at the next target. Background tabs skip the animation. Mori follows the system reduced-motion preference until you explicitly select a tier.
 
-Clicking **Pause** on the floating presence bar or in Settings cancels pending work, stops pointer movement and blocks further web actions until you resume in Settings or the extension context menu.
+Clicking **Stop** on the page or pausing in Settings cancels pending work, stops pointer movement and blocks further web actions until you resume in Settings or the extension context menu.
 
 ## Spend Confirmation Guard
 

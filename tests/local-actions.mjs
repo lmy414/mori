@@ -395,7 +395,7 @@ try {
   const paused = await call({ action: 'status' });
   const writes = outcome.value?.completed?.filter(receipt => receipt.kind === 'write') ?? [];
   check('the_stop_key_cancels_a_waiting_plan_and_pauses_the_browser',
-    paused.paused === true && !outcome.value || outcome.value.status !== 'completed',
+    paused.paused === true && outcome.value?.status !== 'completed',
     JSON.stringify({ error: outcome.error?.message, status: outcome.value?.status, stopped: outcome.value?.stopped, paused: paused.paused }));
   check('no_write_runs_after_the_takeover', await page.locator('#title').inputValue() !== '停止后不应写入'
     && writes.every(receipt => receipt.action === 'click'), JSON.stringify(writes));

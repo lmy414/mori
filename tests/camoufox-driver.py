@@ -25,6 +25,13 @@ async function testNativeMessage(host, { action }) {
   return responses[action];
 }
 ''',encoding='utf-8')
+# A private extension page changes the stored tier just like its settings UI.
+(addon/'test-trajectory.html').write_text('<script src="test-trajectory.js"></script>',encoding='utf-8')
+(addon/'test-trajectory.js').write_text("""
+const update = location.hash === '#full' ? browser.storage.local.set({trajectory:'full'}) :
+  browser.storage.local.remove('trajectory');
+update.then(() => window.close());
+""",encoding='utf-8')
 spec=importlib.util.spec_from_file_location('clipboard_backup',CAM/'tests'/'clipboard-backup.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 clipboard_backup=None
@@ -48,6 +55,13 @@ def commands():
      """,script_args=[request['name'],request['url'],request.get('color')])
     elif action=='native_rename':result=workspace.marionette.execute_script("const {ContextualIdentityService:C}=ChromeUtils.importESModule('moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs');return C.update(arguments[0],arguments[1],'fingerprint','green')",script_args=[request['userContextId'],request['name']])
     elif action=='native_delete':result=workspace.marionette.execute_script("const {ContextualIdentityService:C}=ChromeUtils.importESModule('moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs');C.closeContainerTabs(arguments[0]);return C.remove(arguments[0])",script_args=[request['userContextId']])
+    elif action=='test_trajectory':
+     result=workspace.marionette.execute_script("""
+       const url=WebExtensionPolicy.getByID(arguments[0]).getURL('test-trajectory.html') + arguments[1];
+       const w=Services.wm.getMostRecentWindow('navigator:browser');
+       w.gBrowser.addTab(url,{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});
+       return true;
+     """,script_args=[extension_id,'#full' if request.get('full') else '#reset'])
     elif action=='chrome_state':
      result=workspace.marionette.execute_script("""
        return [...Services.wm.getEnumerator('navigator:browser')].map(w=>({

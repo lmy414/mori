@@ -82,7 +82,8 @@ try {
   const forIdentity = browserId => (action, params = {}) => requestAt(broker, { action, browserId, ...params });
   const call = forIdentity(main.id);
   const status = await call('status');
-  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false, taskTabs: true, batchFeedback: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, sequenceVerify: 1 });
+  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false, taskTabs: true, batchFeedback: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, sequenceVerify: 1,
+    observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1 });
   assert.deepEqual(status.settings, defaultSettings('firefox'));
   assert.equal(status.identityName, 'Firefox');
   pass('real Firefox default identity and feature flags');
@@ -178,7 +179,11 @@ try {
   assert.ok(title?.ref);
   assert.equal((await act('find', { query: '标题' })).controls[0].ref, title.ref);
   await act('fill', { ref: title.ref, revision: snap.revision, text: 'Firefox', overlay: false });
-  assert.equal(await firefox.content("return document.querySelector('emao-overlay') === null;"), true);
+  await until(() => firefox.inspectContent(`
+    const root = document.querySelector('emao-overlay')?.openOrClosedShadowRoot;
+    const stop = root?.querySelector('button.stop');
+    return !!stop?.getBoundingClientRect().width && !stop.disabled && root.querySelector('.pointer').hidden;
+  `), 'hidden pointer with working stop control');
   await act('type', { selector: '#title', text: ' 开发版' });
   assert.ok((await act('insert_text', { selector: '#title', text: ' 🙂' })).writeVerification.matched);
   assert.deepEqual(await evaluate("[document.querySelector('#title').value, document.querySelector('#title').dataset.inputTrusted]"), ['Firefox 开发版 🙂', 'false']);
@@ -318,7 +323,7 @@ try {
   await act('fill', { selector: '#title', text: 'plain', overlay: false });
   // The trajectory is off and this call also hides it: no pointer is drawn,
   // while the stop key host stays for the mutating action.
-  assert.notEqual(await evaluate("document.querySelector('emao-overlay')"), null);
+  assert.equal(await evaluate("Boolean(document.querySelector('emao-overlay'))"), true);
   pass('panel connection status, resume and the trajectory and grouping settings');
   await firefox.content(`
     const click = selector => document.querySelector(selector).click();

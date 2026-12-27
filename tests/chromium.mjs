@@ -239,7 +239,16 @@ try{
   const visual=a=>call({pageId:visualTarget.id,...a});
   const host=()=>visualPage.evaluate(()=>{const element=document.querySelector('emao-overlay');return element&&{closed:element.shadowRoot===null,pointerEvents:getComputedStyle(element).pointerEvents,marker:element.getAttribute('data-emao-overlay'),count:document.querySelectorAll('emao-overlay').length};});
   await visual({action:'fill',selector:'#title',text:'无覆层',overlay:false});
-  check('overlay_false_does_not_mount_dom',await host()===null);
+  const suppressed = await until(() => worker.evaluate(async tabId => (await chrome.scripting.executeScript({
+    target: { tabId }, func: () => {
+      const host = document.querySelector('emao-overlay');
+      const root = host && chrome.dom.openOrClosedShadowRoot(host);
+      const stop = root?.querySelector('button.stop');
+      if (!stop?.getBoundingClientRect().width) return null;
+      return { pointerHidden: root.querySelector('.pointer').hidden, stop: !stop.disabled };
+    },
+  }))[0].result, visualTarget.tabId));
+  check('overlay_false_hides_pointer_and_preserves_stop', suppressed.pointerHidden && suppressed.stop);
   await visual({action:'fill',selector:'#title',text:'严格 CSP'});
   const mounted=await until(host);
   check('overlay_has_one_closed_shadow_host_under_trusted_types',mounted.closed&&mounted.pointerEvents==='none'&&mounted.marker==='1'&&mounted.count===1);
@@ -312,7 +321,7 @@ try{
    await panel.locator('#hideOverlayOnScreenshot').uncheck();
    await until(async()=>!(await panelStatus()).settings.hideOverlayOnScreenshot);
    await visual({action:'hover',selector:'#overlap'});
-   const defaultShown=await visual({action:'screenshot'}),explicitHidden=await visual({action:'screenshot',showOverlay:false});
+   const defaultShown=await visual({action:'screenshot',raw:true}),explicitHidden=await visual({action:'screenshot',showOverlay:false,raw:true});
    assert.deepEqual(await pixel(defaultShown.file),await pixel(shown.file));
     assert.deepEqual(await pixel(explicitHidden.file),await pixel(hidden.file));
     check('screenshot_setting_can_be_overridden_in_both_directions',true);
@@ -429,9 +438,14 @@ try{
   await visual({action:'screenshot',fullPage:true});
   check('background_input_and_screenshot_do_not_stall',Date.now()-backgroundStart<4000&&await visualPage.locator('#title').inputValue()==='后台操作');
   await panel.locator('#trajectory input[value=off]').check();
+  await until(async()=>(await panelStatus()).settings.trajectory==='off');
+  // Background tabs suppress the overlay. Check the stop control on a fresh
+  // foreground action, independent of the previous action's fade timer.
+  await visualPage.bringToFront();
+  await visual({action:'hover',selector:'#title'});
   check('trajectory_off_keeps_only_the_stop_key',!!await until(async()=>{
     const state=await internals();
-    return state?.visible&&!state.pointer&&!(await call({action:'status'})).settings.overlay;
+    return state?.visible&&!state.pointer&&!state.trail;
   }));
   await panel.locator('#autoGroup').uncheck();
   await until(async()=>!(await call({action:'status'})).settings.autoGroup);
@@ -470,7 +484,9 @@ try{
    await panel.locator('#trajectory input[value=off]').check();
    await until(async()=>{const state=await internals();return state?.visible&&!state.pointer;},2500);
    await panel.locator('#trajectory input[value=full]').check();
-   await until(async()=>{const state=await internals();return state?.motion==='full'&&state.pointer;},5000);
+   // evaluate has no pointer target. Re-enabling motion keeps the stop button
+   // live without reviving a stale landing. The next hover must draw a trail.
+   await until(async()=>{const state=await internals();return state?.motion==='full'&&state.visible;},5000);
    await visualPage.evaluate(()=>window.dispatchEvent(new Event('emao-test-finish')));
    await activeVisual;
    await visual({action:'hover',selector:'#title'});
