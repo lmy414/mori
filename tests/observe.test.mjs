@@ -12,6 +12,25 @@ test('observation text and urls never carry credentials or query strings', () =>
   assert.equal(isSensitiveControl({ name: '标题', role: 'textbox' }), false);
 });
 
+test('compact feedback keeps live warnings and reports changes outside the text limit', () => {
+  const store = createObservationStore();
+  const state = store.ensureScope({ browserId: 'b', sessionId: 's', taskId: 't' });
+  const record = text => store.record(state, normalizeSnapshot({
+    controls: Array.from({ length: 8 }, (_, i) => ({ ref: 'r' + i, name: 'field' + i, role: 'textbox', states: { visible: true } })),
+    outline: [{ role: 'heading', name: 'Inventory' }],
+    alerts: text ? [{ role: 'status', text }] : [],
+  }), { pageId: 'p' });
+  const first = record('pending');
+  const second = record('ready');
+  const update = buildObservationResult({ entry: second, baseline: first });
+  assert.equal(update.diff.unchanged, false);
+  assert.equal(update.alerts[0].text, 'ready');
+  assert.equal(update.outline, undefined);
+  const cleared = buildObservationResult({ entry: record(''), baseline: second });
+  assert.equal(cleared.diff.unchanged, false);
+  assert.deepEqual(cleared.alerts, []);
+});
+
 test('a projected snapshot keeps readable state and drops hidden or sensitive values', () => {
   const normalized = normalizeSnapshot({
     title: 'T', url: 'https://example.com/x?y=1', revision: 3, documentId: 'd1',

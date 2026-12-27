@@ -27,6 +27,8 @@ Returns the observation version (`observationId`, `sequence`, `revision`, `docum
 - An unchanged page returns an empty delta with `diff.unchanged: true`.
 - Navigation revision and observation sequence are separate; an element that changed identity never reuses an old short ref.
 
+Compact observations list visible controls only. Check `inViewport` for on-screen visibility. When attached compact feedback sets `visibleByDefault: true`, a missing `states.visible` means true. Explicit `snapshot` calls retain the original fields. The outline includes up to 24 landmarks and headings. A delta includes the outline only if it changed. Check `alerts` and pagination hints.
+
 ## run
 
 A plan is **data**, not code. The host validates it against a whitelist and interprets it; the extension never interprets a plan, and neither plan data nor page text can become an executable instruction.

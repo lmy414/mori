@@ -839,7 +839,8 @@
       if (a.action === "find" && !a.query) throw Error("QUERY_REQUIRED\uFF1Afind \u9700\u8981 query\u3002");
       for (const [id, record] of refs) if (!record.el.isConnected) refs.delete(id);
       const root = a.ref || a.selector || a.role ? locate(a) : document, walked = walk(root), nodes = root.nodeType === 1 ? [root, ...walked.nodes] : walked.nodes, all = nodes.filter(visible);
-      const query = clean(a.query, 200).toLowerCase(), candidates = nodes.filter((el) => interactive(el) && (visible(el) || el.matches("input[type=file]") || a.includeHidden === true));
+      const visibleNodes = new Set(all);
+      const query = clean(a.query, 200).toLowerCase(), candidates = nodes.filter((el) => interactive(el) && (visibleNodes.has(el) || el.matches("input[type=file]") || a.includeHidden === true));
       const semantic = query ? candidates.filter((el) => [role(el), name(el), el.localName, el.type, ax.computeAccessibleDescription(el), placeholder(el), JSON.stringify(context(el))].join(" ").toLowerCase().includes(query)) : candidates;
       const textMatches = query ? all.filter((el) => !interactive(el) && !el.matches("script,style,noscript") && clean(el.innerText || el.textContent, 4e3).toLowerCase().includes(query) && ![...el.children].some((c) => visible(c) && clean(c.innerText || c.textContent, 4e3).toLowerCase().includes(query))) : [];
       const matched = [.../* @__PURE__ */ new Set([...semantic, ...textMatches])];
@@ -852,7 +853,25 @@
         if (!a.compact) return result;
         return { ref: d.ref, role: d.role, name: d.name || void 0, text: textMatch ? result.text : void 0, type: d.type, inViewport: d.inViewport, sensitive: d.sensitive === true || void 0, ...el instanceof HTMLSelectElement && { selectedOption: [...el.selectedOptions].map((o) => o.label || o.text).slice(0, 1)[0] }, states: Object.fromEntries(Object.entries(d.states).filter(([key, value]) => value !== false || ["visible", "checked", "selected"].includes(key))), value: d.value?.slice(0, 120), placeholder: d.placeholder, actions: result.actions, context: d.context.length ? d.context.slice(-1) : void 0, frameTarget: d.frameTarget, matchKind: result.matchKind };
       });
-      const structure = a.compact ? void 0 : all.filter((el) => groups.has(role(el)) || ["heading", "alert", "status", "columnheader", "rowheader"].includes(role(el))).slice(0, 100).map((el) => ({ ref: refFor(el), role: role(el), name: name(el) || clean(el.innerText, 250), context: context(el) }));
+      const structure = a.compact ? void 0 : [], outline = a.compact ? [] : [], alerts = [];
+      let outlineTruncated = false, structureTruncated = false;
+      if (!a.sharedContext) for (const el of all) {
+        const kind = role(el), landmark = groups.has(kind) || kind === "heading";
+        if (outline && landmark) {
+          if (outline.length >= 24) outlineTruncated = true;
+          else {
+            const label = name(el) || (kind === "heading" ? clean(el.innerText, 120) : "");
+            outline.push({ role: kind, ...label && { name: label } });
+          }
+        }
+        if (structure && (landmark || ["alert", "status", "columnheader", "rowheader"].includes(kind))) {
+          if (structure.length >= 100) structureTruncated = true;
+          else structure.push({ ref: refFor(el), role: kind, name: name(el) || clean(el.innerText, 250), context: context(el) });
+        }
+        if (alerts.length < 20 && (["alert", "status", "alertdialog"].includes(kind) || el.hasAttribute("aria-live"))) {
+          alerts.push({ role: kind || "live", text: clean(el.innerText, 500) });
+        }
+      }
       const text = (root === document ? document.body?.innerText : root.innerText) || "", textLimit = a.compact && a.maxText === void 0 ? 0 : maxText;
       if (a.sharedContext) return {
         title: document.title,
@@ -881,10 +900,11 @@
         text: query ? "" : text.slice(0, textLimit),
         controls,
         structure: a.compact ? void 0 : structure,
-        alerts: all.filter((el) => ["alert", "status", "alertdialog"].includes(role(el)) || el.hasAttribute("aria-live")).slice(0, 20).map((el) => ({ role: role(el) || "live", text: clean(el.innerText, 500) })),
+        ...outline && { outline, outlineTruncated },
+        alerts,
         pagination: { offset, limit, total: pool.length, nextOffset: offset + limit < pool.length ? offset + limit : null },
         ...a.viewport === true && { viewportApplied: true },
-        truncated: { scan: walked.truncated, controls: offset + limit < pool.length, text: !query && text.length > textLimit, structure: !a.compact && all.filter((el) => groups.has(role(el)) || ["heading", "alert", "status", "columnheader", "rowheader"].includes(role(el))).length > 100 },
+        truncated: { scan: walked.truncated, controls: offset + limit < pool.length, text: !query && text.length > textLimit, structure: structureTruncated },
         limitations: ["DOM \u8BED\u4E49\u8FD1\u4F3C\uFF0C\u4E0D\u662F\u6D4F\u89C8\u5668\u5B8C\u6574\u65E0\u969C\u788D\u6811\uFF1B\u65E0\u6807\u7B7E\u63A7\u4EF6\u4E0D\u4F1A\u63A8\u6D4B\u540D\u79F0\u3002", "\u652F\u6301\u5F00\u653E Shadow DOM\uFF1Biframe \u7528 frames \u7684 frameId \u5355\u72EC\u8BFB\u53D6\uFF1B\u5C01\u95ED Shadow DOM\u3001Canvas \u9700\u622A\u56FE\u6216\u539F\u6709\u5DE5\u5177\u3002"]
       };
     }
