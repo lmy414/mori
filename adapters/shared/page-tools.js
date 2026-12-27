@@ -594,14 +594,35 @@ import { waitForDomQuiet } from './dom-quiet.js';
     if(a.action==='find'&&!a.query)throw Error('QUERY_REQUIRED：find 需要 query。');
     for(const [id,record] of refs)if(!record.el.isConnected)refs.delete(id);
     const root=a.ref||a.selector||a.role?locate(a):document,walked=walk(root),nodes=root.nodeType===1?[root,...walked.nodes]:walked.nodes,all=nodes.filter(visible);
-    const query=clean(a.query,200).toLowerCase(),candidates=nodes.filter(el=>interactive(el)&&(visible(el)||el.matches('input[type=file]')||a.includeHidden===true));
+    const visibleNodes=new Set(all);
+    const query=clean(a.query,200).toLowerCase(),candidates=nodes.filter(el=>interactive(el)&&(visibleNodes.has(el)||el.matches('input[type=file]')||a.includeHidden===true));
     const semantic=query?candidates.filter(el=>[role(el),name(el),el.localName,el.type,ax.computeAccessibleDescription(el),placeholder(el),JSON.stringify(context(el))].join(' ').toLowerCase().includes(query)):candidates;
     const textMatches=query?all.filter(el=>!interactive(el)&&!el.matches('script,style,noscript')&&clean(el.innerText||el.textContent,4000).toLowerCase().includes(query)&&![...el.children].some(c=>visible(c)&&clean(c.innerText||c.textContent,4000).toLowerCase().includes(query))):[];
     const matched=[...new Set([...semantic,...textMatches])];
     const offset=Math.max(0,Math.floor(a.offset||0)),limit=Math.max(1,Math.min(500,Math.floor(a.limit||150))),maxText=Math.max(0,Math.min(30000,a.maxText??8000));
     const pool=a.viewport===true?matched.filter(inViewport):matched;
     const controls=pool.slice(offset,offset+limit).map(el=>{const d=describe(el),textMatch=textMatches.includes(el);refs.get(d.ref).observed=d.states.visible;const result={...d,text:textMatch?clean(el.innerText||el.textContent):d.name,disabled:d.states.disabled,...(textMatch?{matchKind:'visible_text',actions:['click','hover']}:{})};if(!a.compact)return result;return {ref:d.ref,role:d.role,name:d.name||undefined,text:textMatch?result.text:undefined,type:d.type,inViewport:d.inViewport,sensitive:d.sensitive===true||undefined,...(el instanceof HTMLSelectElement&&{selectedOption:[...el.selectedOptions].map(o=>o.label||o.text).slice(0,1)[0]}),states:Object.fromEntries(Object.entries(d.states).filter(([key,value])=>value!==false||['visible','checked','selected'].includes(key))),value:d.value?.slice(0,120),placeholder:d.placeholder,actions:result.actions,context:d.context.length?d.context.slice(-1):undefined,frameTarget:d.frameTarget,matchKind:result.matchKind};});
-    const structure=a.compact?undefined:all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).slice(0,100).map(el=>({ref:refFor(el),role:role(el),name:name(el)||clean(el.innerText,250),context:context(el)}));
+    // Compute each role once for structure, outline and live messages.
+    // Shared prompt attachments do not return any of these collections.
+    const structure=a.compact?undefined:[],outline=a.compact?[]:[],alerts=[];
+    let outlineTruncated=false,structureTruncated=false;
+    if(!a.sharedContext)for(const el of all){
+      const kind=role(el),landmark=groups.has(kind)||kind==='heading';
+      if(outline&&landmark){
+        if(outline.length>=24)outlineTruncated=true;
+        else{
+          const label=name(el)||(kind==='heading'?clean(el.innerText,120):'');
+          outline.push({role:kind,...(label&&{name:label})});
+        }
+      }
+      if(structure&&(landmark||['alert','status','columnheader','rowheader'].includes(kind))){
+        if(structure.length>=100)structureTruncated=true;
+        else structure.push({ref:refFor(el),role:kind,name:name(el)||clean(el.innerText,250),context:context(el)});
+      }
+      if(alerts.length<20&&(['alert','status','alertdialog'].includes(kind)||el.hasAttribute('aria-live'))){
+        alerts.push({role:kind||'live',text:clean(el.innerText,500)});
+      }
+    }
     const text=(root===document?document.body?.innerText:root.innerText)||'',textLimit=a.compact&&a.maxText===undefined?0:maxText;
     if(a.sharedContext)return {title:document.title,url:location.href,text:text.slice(0,textLimit),
       controls:controls.filter(control=>control.states.visible&&control.type!=='password'&&control.type!=='file').map(control=>({
@@ -612,10 +633,11 @@ import { waitForDomQuiet } from './dom-quiet.js';
       truncated:walked.truncated||offset+limit<pool.length||text.length>textLimit,...(a.viewport===true&&{viewportApplied:true})};
     return {schemaVersion:2,source:'dom-accessibility',documentId:doc,title:document.title,url:location.href,readyState:document.readyState,
       outputMode:a.compact?'compact':'full',text:query?'':text.slice(0,textLimit),controls,structure:a.compact?undefined:structure,
-      alerts:all.filter(el=>['alert','status','alertdialog'].includes(role(el))||el.hasAttribute('aria-live')).slice(0,20).map(el=>({role:role(el)||'live',text:clean(el.innerText,500)})),
+      ...(outline&&{outline,outlineTruncated}),
+      alerts,
       pagination:{offset,limit,total:pool.length,nextOffset:offset+limit<pool.length?offset+limit:null},
       ...(a.viewport===true&&{viewportApplied:true}),
-      truncated:{scan:walked.truncated,controls:offset+limit<pool.length,text:!query&&text.length>textLimit,structure:!a.compact&&all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).length>100},
+      truncated:{scan:walked.truncated,controls:offset+limit<pool.length,text:!query&&text.length>textLimit,structure:structureTruncated},
       limitations:['DOM 语义近似，不是浏览器完整无障碍树；无标签控件不会推测名称。','支持开放 Shadow DOM；iframe 用 frames 的 frameId 单独读取；封闭 Shadow DOM、Canvas 需截图或原有工具。']};
   }
   globalThis.__EMAO_PAGE_TOOLS__={run,mutated:()=>mutated,notifyVisual,selectionTarget:(el,text)=>textRange(el,text).container,ordinaryBackgroundClick,backgroundClickReason,scanStats:()=>({treeWalks,reusedWalks,observations}),hit:(x,y)=>document.elementsFromPoint(x,y).find(el=>!insideOverlay(el))};

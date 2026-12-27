@@ -591,6 +591,26 @@ try {
       && (await healthy(stateDir)) !== null,
     JSON.stringify(report.stoppedTrial));
 
+  // --- a compact read is locatable, warnings survive, a screenshot is bounded -
+  const compactObs = await call({ action: 'observe', pageId, baseline: 'none' });
+  const fullSnap = await call({ action: 'snapshot', pageId, compact: false, limit: 150, maxText: 4000 });
+  const shot = await call({ action: 'screenshot', pageId });
+  const rawShot = await call({ action: 'screenshot', pageId, raw: true });
+  const bytes = value => Buffer.byteLength(JSON.stringify(value));
+  report.sizes = { compactObservationBytes: bytes(compactObs), fullSnapshotBytes: bytes(fullSnap), screenshotBytes: shot.bytes, rawScreenshotBytes: rawShot.bytes };
+  check('a_compact_observation_stays_locatable_and_a_screenshot_is_bounded',
+    Array.isArray(compactObs.outline) && compactObs.outline.some(item => item.role === 'heading')
+      && Array.isArray(compactObs.alerts) && compactObs.alerts.length > 0
+      && shot.mimeType === 'image/jpeg' && shot.truncated === true && shot.coordinates?.pixelRatio === shot.pixelRatio
+      && /pixelRatio/.test(shot.coordinates?.imageToPage ?? '') && /页面坐标/.test(shot.coordinates?.viewportToPage ?? '')
+      && rawShot.mimeType === 'image/png' && rawShot.truncated !== true
+      // Each capture must match the region it declares, whatever the window size
+      // was at that moment.
+      && rawShot.imageSize?.width === Math.round(rawShot.page.width * rawShot.pixelRatio)
+      && shot.imageSize?.width === Math.round(shot.page.width * shot.pixelRatio)
+      && bytes(compactObs) < bytes(fullSnap),
+    JSON.stringify({ sizes: report.sizes, outline: compactObs.outline, alerts: compactObs.alerts, shot: { ...shot, file: undefined, data: undefined }, raw: { ...rawShot, file: undefined, data: undefined } }));
+
   // --- a real disconnect, a lost receipt and the recovery -------------------
   const receiptUrl = `${url}receipt`;
   const receiptPage = await context.newPage();
