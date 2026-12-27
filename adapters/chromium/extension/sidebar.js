@@ -20245,7 +20245,10 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
       if (state.session) await joinSession({ ...state.session });
     } catch (error) {
       state.connection = "offline";
-      fail(error, tr("\u91CD\u65B0\u8FDE\u63A5\u5931\u8D25\uFF1A"));
+      const message = error?.message ?? String(error ?? "");
+      const connectionish = /未连接|没有浏览器连接|多个浏览器|已断开|尚未就绪/.test(message);
+      state.banner = { text: connectionish ? tr("\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002") : `${tr("\u91CD\u65B0\u8FDE\u63A5\u5931\u8D25\uFF1A")}${message}`, tone: "error", connection: true };
+      scheduleConnectionRetry();
     }
     render();
   }

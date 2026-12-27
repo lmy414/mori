@@ -774,7 +774,13 @@ async function handleReconnect() {
     if (state.session) await joinSession({ ...state.session });
   } catch (error) {
     state.connection = 'offline';
-    fail(error, tr('重新连接失败：'));
+    const message = error?.message ?? String(error ?? '');
+    // A failed reconnect is still a connection problem. Keep the hint tied to
+    // the connection so a later recovery clears it, and never tell the user to
+    // re-register a browser that is coming back on its own.
+    const connectionish = /未连接|没有浏览器连接|多个浏览器|已断开|尚未就绪/.test(message);
+    state.banner = { text: connectionish ? tr('本机服务尚未就绪，正在自动重试。') : `${tr('重新连接失败：')}${message}`, tone: 'error', connection: true };
+    scheduleConnectionRetry();
   }
   render();
 }

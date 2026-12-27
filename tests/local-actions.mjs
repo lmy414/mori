@@ -60,9 +60,15 @@ const cover_html = `${page_html}
     covered.addEventListener('input', () => { window.__coverWrites += 1; });
   })();
 </script>`;
+// A variant that counts writes, so a replay after a lost receipt is visible.
+const receipt_html = `${page_html}
+<script>
+  window.__writes = 0;
+  document.getElementById('title').addEventListener('input', () => { window.__writes += 1; });
+</script>`;
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(req.url?.startsWith('/lazy') ? lazy_html : req.url?.startsWith('/cover') ? cover_html : page_html);
+  res.end(req.url?.startsWith('/lazy') ? lazy_html : req.url?.startsWith('/cover') ? cover_html : req.url?.startsWith('/receipt') ? receipt_html : page_html);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -572,6 +578,58 @@ try {
       // already running is still there.
       && (await healthy(stateDir)) !== null,
     JSON.stringify(report.stoppedTrial));
+
+  // --- a real disconnect, a lost receipt and the recovery -------------------
+  const receiptUrl = `${url}receipt`;
+  const receiptPage = await context.newPage();
+  await receiptPage.goto(receiptUrl);
+  await receiptPage.bringToFront();
+  const lostScope = { browserId, sessionId: 'local-actions', taskId: 'receipt' };
+  const lostCall = args => requestAt(endpoint, { ...lostScope, ...args });
+  const receiptId = (await until(async () => (await lostCall({ action: 'list_pages' })).pages.find(item => item.url === receiptUrl))).id;
+  // An explicit target becomes this task's page, and the next call may omit it.
+  await lostCall({ action: 'observe', pageId: receiptId, baseline: 'none' });
+  const bound = await lostCall({ action: 'snapshot' }).then(result => ({ pageId: result.pageId, source: result.pageSource }), error => ({ error: error.message }));
+  const lostPlan = { version: 1, steps: [
+    { action: 'fill', selector: '#title', text: '回执丢失' },
+    { type: 'waitFor', condition: { selector: '#never-there', state: 'ready' }, timeout: 20000 },
+  ] };
+  let lostSettled = null;
+  const inFlight = lostCall({ action: 'run', pageId: receiptId, operationId: 'e2e-receipt-lost', plan: lostPlan })
+    .then(result => { lostSettled = { result }; return lostSettled; }, error => { lostSettled = { error: error.message }; return lostSettled; });
+  try {
+    await until(async () => (await receiptPage.locator('#title').inputValue()) === '回执丢失', 15000);
+  } catch (error) {
+    throw Error(`写入没有发生：${JSON.stringify({ lostSettled, value: await receiptPage.locator('#title').inputValue().catch(() => null) })}`);
+  }
+  // The browser received the write; the reply never reaches the host.
+  const port = endpoint.port;
+  await endpoint.close();
+  endpoint = null;
+  const lostOutcome = await inFlight;
+  endpoint = await createBroker({ stateDir, port, warmSessions: false });
+  await worker.evaluate(value => chrome.storage.local.set({ endpoint: value }), { port: endpoint.port, token: endpoint.token });
+  const reconnected = await until(async () => {
+    const list = await requestAt(endpoint, { action: 'browsers' }).catch(() => ({ browsers: [] }));
+    return list.browsers?.length ? list : null;
+  }, 40000);
+  const implicit = await requestAt(endpoint, { ...lostScope, action: 'snapshot' }).then(result => ({ pageId: result.pageId }), error => ({ error: error.message }));
+  const lostStored = await requestAt(endpoint, { ...lostScope, action: 'result', operationId: 'e2e-receipt-lost' });
+  const resubmitted = await requestAt(endpoint, { ...lostScope, pageId: receiptId, action: 'run', operationId: 'e2e-receipt-lost', plan: lostPlan })
+    .then(result => ({ status: result.status }), error => ({ error: error.message }));
+  const afterRecovery = await requestAt(endpoint, { ...lostScope, pageId: receiptId, action: 'snapshot' }).then(result => ({ pageId: result.pageId }), error => ({ error: error.message }));
+  const writeCount = await receiptPage.evaluate(() => window.__writes);
+  report.reconnect = { bound, lostOutcome, implicit, stored: { status: lostStored.status, safeToContinue: lostStored.safeToContinue }, replay: resubmitted, afterRecovery, writes: writeCount };
+  check('a_disconnect_re_handshakes_and_the_old_task_page_is_not_reused',
+    bound.pageId === receiptId && bound.source === 'task' && reconnected.browsers.length === 1
+      && /EXPLICIT_TARGET_REQUIRED/.test(implicit.error ?? ''),
+    JSON.stringify(report.reconnect));
+  check('a_lost_receipt_is_not_success_and_is_never_replayed',
+    writeCount === 1 && lostStored.status !== 'completed' && lostStored.safeToContinue === false
+      && (resubmitted.status === undefined || resubmitted.status !== 'completed') && /禁止重放|receipt_lost|unknown/.test(JSON.stringify(resubmitted) + JSON.stringify(lostStored)),
+    JSON.stringify({ writes: writeCount, stored: { status: lostStored.status, next: lostStored.next }, replay: resubmitted }));
+  check('a_new_safe_request_works_again_after_the_recovery',
+    afterRecovery.pageId === receiptId, JSON.stringify(afterRecovery));
 
   report.finishedAt = new Date().toISOString();
   await fs.writeFile(path.join(runDir, 'report.json'), JSON.stringify(report, null, 2));
