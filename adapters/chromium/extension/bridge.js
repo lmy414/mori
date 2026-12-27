@@ -1,3 +1,4 @@
+import { waitForBrowser } from './browser-wait.js';
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen, describeShot } from './legacy.js';
 import { tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences, createHoverListenerCache } from './extension-tools.js';
 
@@ -15,12 +16,12 @@ function traceLatency(stage, details = {}) {
 }
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
 const metadata = { adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
-const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter);
+const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter, waitForBrowser);
 const settingsStore = createSettingsStore(chrome, adapter);
 // Chromium exposes a single identity, so every page belongs to the same scope.
 const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
 installWorkspaceTabs(chrome, groups, taskTabs);
-const features = { tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1 };
+const features = { tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
 const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
 let socket, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
 // Stage reporting: the host must be able to tell a refusal that happened before
@@ -34,7 +35,10 @@ function describeTab(t) {
   const task = taskTabs.describe(t);
   return { id: pageId(t.id), tabId: t.id, windowId: t.windowId, title: t.title, url: t.url, revision: revisions.get(t.id) || 0, ...(task && { task }) };
 }
-async function state() {
+function state(signal) {
+  return waitForBrowser(readState, signal, '读取标签页', 5000);
+}
+async function readState() {
   await taskTabs.ready();
   const [tabs, focused] = await Promise.all([
     chrome.tabs.query({}), chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null),
@@ -134,8 +138,16 @@ async function connect() {
     if (!Number.isInteger(endpoint.port) || !/^[a-f0-9]{64}$/.test(endpoint.token)) throw Error(tr('无效连接配置'));
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/ws/browser?token=${endpoint.token}`); socket = ws;
     const timeout = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 8000);
-    ws.onopen = async () => { clearTimeout(timeout); connecting = false; lastError = ''; badge(); ws.send(JSON.stringify({ type: 'hello', browserId, name: browserName, state: await state(), capabilities,
-      preheat: true, ...await warmupPreferences(chrome.storage.local) })); broadcastConnection(true); };
+    ws.onopen = async () => {
+      clearTimeout(timeout); connecting = false; lastError = ''; badge();
+      try {
+        const hello = { type: 'hello', browserId, name: browserName, state: await state(), capabilities,
+          preheat: true, ...await warmupPreferences(chrome.storage.local) };
+        if (ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify(hello));
+        broadcastConnection(true);
+      } catch (error) { lastError = error.message; ws.close(); }
+    };
     ws.onmessage = event => {
       let m; try { m = JSON.parse(event.data); } catch { return; }
       if (m.type === 'cancel') { running.get(m.id)?.abort(); return; }
@@ -155,6 +167,21 @@ async function connect() {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'result', id: m.id, ok: true, result: { paused: isPaused() } }));
           } catch (e) {
             if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'result', id: m.id, ok: false, error: e.message, stage: 'before_dispatch' }));
+          } finally { running.delete(m.id); }
+        })();
+        return;
+      }
+      // Tab inventory and task takeover never use the active page script,
+      // debugger signal or dispatch trace. Do not queue them behind those.
+      if (['list_pages', 'tabs', 'task_pause'].includes(m.args?.action)) {
+        void (async () => {
+          try {
+            const result = m.args.action === 'task_pause'
+              ? await taskTabs.pause(m.args, { identity: '', paused: m.args.paused === true })
+              : await state(controller.signal);
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'result', id: m.id, ok: true, result }));
+          } catch (error) {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'result', id: m.id, ok: false, error: error.message, stage: 'before_dispatch' }));
           } finally { running.delete(m.id); }
         })();
         return;
@@ -261,7 +288,7 @@ async function target(a) {
   if (legacyLatency()) p = (await state()).pages.find(page => page.id === id);
   else {
     const matched = typeof id === 'string' && id.startsWith(`${epoch}:t`) && /^\d+$/.test(id.slice(epoch.length + 2));
-    const tab = matched ? await chrome.tabs.get(Number(id.slice(epoch.length + 2))).catch(() => null) : null;
+    const tab = matched ? await waitForBrowser(() => chrome.tabs.get(Number(id.slice(epoch.length + 2))).catch(() => null), activeSignal, '读取目标标签页') : null;
     if (tab && pageId(tab.id) === id && !tab.url?.startsWith(chrome.runtime.getURL(''))) {
       await taskTabs.ready();
       p = describeTab(tab);
@@ -274,7 +301,11 @@ async function target(a) {
 }
 async function script(p, frameId, func, args = [], world = 'ISOLATED', cleanup = false) {
   if(!cleanup)activeSignal?.throwIfAborted();
-  const results = await raceDialog(p.tabId, () => chrome.scripting.executeScript({ target: { tabId: p.tabId, frameIds: [frameId] }, world, func, args }));
+  const signal = cleanup ? undefined : activeSignal;
+  const ms = cleanup ? 1000 : args[0]?.action === 'wait_ready' ? 35000 : 12000;
+  const results = await raceDialog(p.tabId, () => waitForBrowser(
+    () => chrome.scripting.executeScript({ target: { tabId: p.tabId, frameIds: [frameId] }, world, func, args }),
+    signal, '执行页面脚本', ms));
   if (!results.length || !results[0].result?.ok) {
     const failure = Error(results[0]?.result?.error || '页面脚本没有返回结果。');
     // Whether the page could already have changed anything before it refused.
@@ -287,7 +318,7 @@ async function frame(p, a) {
   const parent = a.frameId ?? 0; if (!a.frameRef && !a.frame) return parent;
   const proof = await runPage(p, parent, { action: 'frame_prepare', ref: a.frameRef, selector: a.frame });
   try {
-    const result = await chrome.scripting.executeScript({ target: { tabId: p.tabId, allFrames: true }, func: (attribute, token) => document.documentElement?.getAttribute(attribute) === token, args: [proof.attribute, proof.token] });
+    const result = await waitForBrowser(() => chrome.scripting.executeScript({ target: { tabId: p.tabId, allFrames: true }, func: (attribute, token) => document.documentElement?.getAttribute(attribute) === token, args: [proof.attribute, proof.token] }), activeSignal, '定位框架');
     const matches = result.filter(r => r.result); if (matches.length !== 1) throw Error('FRAME_NOT_FOUND：请重新 snapshot 获取框架引用。'); return matches[0].frameId;
   } finally { await runPage(p, parent, { action: 'frame_release', operationId: proof.token }).catch(() => {}); }
 }
@@ -316,7 +347,7 @@ async function runPage(p, frameId, args) {
   if (response.missing) {
     if (cleanup) return;
     activeSignal?.throwIfAborted();
-    await chrome.scripting.executeScript({ target: { tabId: p.tabId, frameIds: [frameId] }, files: ['vendor/accessibility.js', 'page-tools.js'] });
+    await waitForBrowser(() => chrome.scripting.executeScript({ target: { tabId: p.tabId, frameIds: [frameId] }, files: ['vendor/accessibility.js', 'page-tools.js'] }), activeSignal, '加载页面脚本');
     response = await invokeOnce();
     if (response.missing) throw Error('STALE_TARGET：页面脚本所在文档已变化。');
   }
@@ -329,7 +360,7 @@ async function observe(p, a = {}) {
   if (navigating.has(p.tabId)) throw Error('STALE_TARGET：页面正在跳转。');
   const frameId = await frame(p, a), documentId = await frameDocument(p, frameId);
   const value = await runPage(p, frameId, { ...a, action: 'snapshot', frameRef: undefined, frame: undefined, compact: a.compact ?? true });
-  const frames = (await chrome.webNavigation.getAllFrames({ tabId: p.tabId })).filter(f => f.frameId !== 0).map(f => ({ frameId: f.frameId, url: f.url }));
+  const frames = (await waitForBrowser(() => chrome.webNavigation.getAllFrames({ tabId: p.tabId }), activeSignal, '读取框架')).filter(f => f.frameId !== 0).map(f => ({ frameId: f.frameId, url: f.url }));
   if (navigating.has(p.tabId) || revision !== (revisions.get(p.tabId) || 0) || documentId !== await frameDocument(p, frameId)) throw Error('STALE_TARGET：观察期间页面已跳转。');
   return { ...value, pageId: p.id, frameId, revision, frames };
 }
@@ -343,7 +374,7 @@ async function checkStable(p, a = {}) {
   return { pageId: p.id, frameId, revision };
 }
 async function frameDocument(p, frameId) {
-  const info = await chrome.webNavigation.getFrame({ tabId:p.tabId, frameId }).catch(() => null);
+  const info = await waitForBrowser(() => chrome.webNavigation.getFrame({ tabId:p.tabId, frameId }).catch(() => null), activeSignal, '读取文档');
   if (!info) throw Error('STALE_TARGET：目标框架已失效。');
   return info.documentId;
 }
@@ -466,7 +497,7 @@ async function hoverListenerReason(p, proof) {
     if (!legacyLatency()) hoverListenerCache.remember(p.tabId, p.revision, proof, needsMove, value);
     return value;
   } catch { return 'hover-inspection-unavailable'; }
-  finally { await chrome.debugger.sendCommand({ tabId: p.tabId }, 'Runtime.releaseObjectGroup', { objectGroup }).catch(() => {}); traceLatency('hover-listeners-end'); }
+  finally { await waitForBrowser(() => chrome.debugger.sendCommand({ tabId: p.tabId }, 'Runtime.releaseObjectGroup', { objectGroup }), undefined, '释放调试对象', 1000).catch(() => {}); traceLatency('hover-listeners-end'); }
 }
 
 async function verifyClick(p, frameId, proof, point, requireOrdinary, expectedModalState) {
@@ -559,7 +590,7 @@ async function navigate(p, url, signal) {
     (url === undefined ? chrome.tabs.reload(p.tabId) : chrome.tabs.update(p.tabId, { url })).catch(finish);
   });
   const until = Date.now() + 25000;
-  while (Date.now() < until) { signal.throwIfAborted(); if ((await chrome.tabs.get(p.tabId)).status === 'complete') return; await new Promise(r => setTimeout(r, 100)); }
+  while (Date.now() < until) { signal.throwIfAborted(); if ((await waitForBrowser(() => chrome.tabs.get(p.tabId), signal, '检查导航状态')).status === 'complete') return; await new Promise(r => setTimeout(r, 100)); }
   throw Error('页面仍在加载，请重新读取。');
 }
 async function settle(tabId, signal, url) {
@@ -567,7 +598,7 @@ async function settle(tabId, signal, url) {
   const until = Date.now() + 25000;
   while (Date.now() < until) {
     signal?.throwIfAborted?.();
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const tab = await waitForBrowser(() => chrome.tabs.get(tabId).catch(() => null), signal, '等待标签页加载');
     if (!tab) throw Error('STALE_TARGET：页面已关闭，请重新 list_pages。');
     if (tab.status === 'complete' && (!/^https?:/i.test(url) || /^https?:/i.test(tab.url))) return tab;
     await new Promise(r => setTimeout(r, 100));
@@ -576,11 +607,11 @@ async function settle(tabId, signal, url) {
 }
 async function taskAction(a) {
   const identity = '';
-  const pages = (await state()).pages;
-  const resolve = ids => (Array.isArray(ids) ? ids : []).map(id => pages.find(page => page.id === id)?.tabId);
   if (a.action === 'task_touch') return taskTabs.touch(a, { identity });
   if (a.action === 'task_pause') return taskTabs.pause(a, { identity, paused: a.paused === true });
   if (a.action === 'task_cleanup') return taskTabs.cleanup(a, { identity, idleOnly: a.idleOnly === true });
+  const pages = (await state(activeSignal)).pages;
+  const resolve = ids => (Array.isArray(ids) ? ids : []).map(id => pages.find(page => page.id === id)?.tabId);
   if (a.action === 'task_keep') {
     const [tabId] = resolve([a.pageId]);
     if (!Number.isInteger(tabId)) throw Error('STALE_TARGET：页面不存在或浏览器已重启，请重新 list_pages。');
@@ -602,7 +633,7 @@ async function reusePage(plan, a, settings, autoGroup, signal) {
     try { await navigate(p, a.url, signal); navigated = true; }
     catch (e) { if (signal?.aborted) throw e; navigationError = e.message; }
   }
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const tab = await waitForBrowser(() => chrome.tabs.get(tabId).catch(() => null), signal, '读取任务标签页');
   if (!tab) throw Error('STALE_TARGET：任务工作页已关闭，请重新 list_pages。');
   return { pageId: p.id, url: tab.url || a.url || '', revision: revisions.get(tabId) || 0, reused: true, navigated,
     loaded: tab.status === 'complete', ...(navigationError && { navigationError, next: '导航未完成，请重新 snapshot 确认页面状态，不要直接重复操作。' }) };
@@ -619,7 +650,7 @@ async function execute(input, signal, batchFeedback) {
   if (isPaused()) throw Error('网页操作已被用户暂停，请等待用户恢复。');
   if (['list_pages','tabs','open_browser'].includes(a.action)) return state();
   if (a.action === 'eval') { a.action = 'evaluate'; a.world = 'main'; }
-  const settings = await settingsStore.read();
+  const settings = await waitForBrowser(() => settingsStore.read(), signal, '读取扩展设置');
   const autoGroup = a.autoGroup ?? settings.autoGroup;
   const managed = Boolean(a.sessionId);
   if (managed) await taskTabs.touch(a, { identity: '' });
@@ -630,7 +661,10 @@ async function execute(input, signal, batchFeedback) {
     a.action = plan.mode === 'navigate' ? 'navigate' : plan.mode === 'legacy' && a.action === 'open' && a.newTab === false ? 'navigate' : 'new_page';
   }
   if (a.action === 'new_page') {
-    const t = await chrome.tabs.create({ url: a.url || 'about:blank', active: a.front ?? settings.defaultNewTabFront });
+    signal.throwIfAborted();
+    markDispatched();
+    const t = await waitForBrowser(() => chrome.tabs.create({ url: a.url || 'about:blank', active: a.front ?? settings.defaultNewTabFront }), signal, '新建标签页');
+    signal.throwIfAborted();
     if (managed) await taskTabs.claim(t.id, a, { identity: '' });
     if (autoGroup) await taskTabs.grouping(t.id, () => groups.join(t.id, a, settings));
     if (!managed) return { pageId: pageId(t.id), url: a.url };
@@ -760,7 +794,7 @@ async function executePage(p, a, signal, onDragStart, batchFeedback) {
   else if (a.action === 'handle_dialog') { markDispatched(); await cdp(p.tabId, 'Page.handleJavaScriptDialog', { accept: a.accept ?? true, promptText: a.text }); return { handled: true, pageId: p.id }; }
   else if (['clipboard_read','clipboard_write'].includes(a.action)) {
     if (a.action === 'clipboard_write') markDispatched();
-    const r = await chrome.runtime.sendNativeMessage('com.emaostudio.browser', { action: a.action, text: a.text }); if (!r.ok) throw Error(r.error); return { ...r, clipboardScope: 'system', pageId: p.id };
+    const r = await waitForBrowser(() => chrome.runtime.sendNativeMessage('com.emaostudio.browser', { action: a.action, text: a.text }), signal, '等待本机服务'); if (!r.ok) throw Error(r.error); return { ...r, clipboardScope: 'system', pageId: p.id };
   } else if (a.action === 'wait') {
     if (a.ready === true) {
       const condition = await runPage(p, f, { ...a, action: 'wait_ready' });

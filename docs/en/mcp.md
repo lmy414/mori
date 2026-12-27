@@ -105,6 +105,12 @@ Operations include `fill`, `click`, `select`, `check`, `press`, `wait`, `verify`
 
 The automatically shared sidebar page includes verified page identifiers and actionable control references without automatically including input field values. Use fresh observations when the page changes.
 
+## Edge binds but page calls time out
+
+`browsers` and `bind` use the local registration. Check liveness with `list_pages`. To take over a blocked task, call `task_pause` with `paused: true` for that task. The updated Chromium extension handles tab inventory and task pause independently of page scripts.
+
+For `ADAPTER_UNRESPONSIVE`, check the window, frozen tabs and native dialogs. If tab inventory still fails, reconnect from the extension. After recovery, select the target explicitly with `pageId` and inspect `snapshot` or `result`. A write might already have happened. Avoid automatic retries.
+
 ## Troubleshooting
 
 | Symptom | What to check |

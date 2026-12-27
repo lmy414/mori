@@ -42,7 +42,7 @@ export function visualTarget(element, name) {
   return text;
 }
 
-export function createOverlayController(api, adapter) {
+export function createOverlayController(api, adapter, waitForBrowser = work => work()) {
   const chrome = typeof api.tabs.executeScript !== 'function';
   const states = new Map();
   const preferencesOf = settings => ({ trajectory: settings?.trajectory ?? 'full', trajectoryExplicit: settings?.trajectoryExplicit === true });
@@ -50,12 +50,12 @@ export function createOverlayController(api, adapter) {
   async function command(tabId, frameId, message, inject = false, signal, generation) {
     const cancelled = () => signal?.aborted || generation !== undefined && states.get(tabId)?.generation !== generation;
     if (cancelled()) return false;
-    const send = () => api.tabs.sendMessage(tabId, { emaoOverlay: message }, { frameId });
+    const send = () => waitForBrowser(() => api.tabs.sendMessage(tabId, { emaoOverlay: message }, { frameId }), signal, '等待页面轨迹', 4000);
     try { return await send(); } catch { /* Receiver may not be installed. */ }
     if (!inject || cancelled()) return !cancelled();
     try {
       if (chrome) {
-        await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ['overlay.js'] });
+        await waitForBrowser(() => api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ['overlay.js'] }), signal, '加载页面轨迹', 4000);
       } else {
         await api.tabs.executeScript(tabId, { frameId, matchAboutBlank: true, file: 'overlay.js' });
       }
@@ -76,7 +76,7 @@ export function createOverlayController(api, adapter) {
   }
 
   async function allFrames(tabId, message) {
-    const frames = await api.webNavigation.getAllFrames({ tabId }).catch(() => null);
+    const frames = await waitForBrowser(() => api.webNavigation.getAllFrames({ tabId }).catch(() => null), undefined, '读取轨迹框架', 4000);
     await Promise.all((frames || [{ frameId: 0 }]).map(({ frameId }) => command(tabId, frameId, message)));
   }
 
@@ -205,7 +205,7 @@ export function createOverlayController(api, adapter) {
     signal?.addEventListener('abort', abort, { once: true });
     try {
       if (visual) {
-        if (drag || click || action === 'wheel') visual.wait = (await api.tabs.get(tabId)).active;
+        if (drag || click || action === 'wheel') visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, '读取前台标签页')).active;
         const ready = draw(tabId, state, current, 0, visual);
         if (visual.wait && !await ready) throw Error('操作已取消。');
         else void ready.catch(() => {});
