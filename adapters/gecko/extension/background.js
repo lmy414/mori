@@ -5,7 +5,7 @@
   const menuIds={settings:'emao-settings',pause:'emao-pause',reconnect:'emao-reconnect'};
   const { tr, watchLanguage, createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
   const settingsStore = createSettingsStore(browser, EMAO_GECKO_TARGET);
-  const metadata = { adapter: EMAO_GECKO_TARGET, browserName: EMAO_GECKO_TARGET === 'camoufox' ? 'Camoufox' : 'Firefox',
+  const metadata = { bridgeRevision: EmaoExtensionTools.bridgeRevision, adapter: EMAO_GECKO_TARGET, browserName: EMAO_GECKO_TARGET === 'camoufox' ? 'Camoufox' : 'Firefox',
     version: browser.runtime.getManifest().version };
   let runtime, tools, identities=[], rootId, rootName='Firefox', lastError='', actionError='', actionErrorTimer, paused=false, initializing, refreshing=Promise.resolve();
   const adapter = () => runtime ? 'camoufox' : 'firefox';
@@ -153,6 +153,7 @@
         preheat:true,...await EmaoExtensionTools.warmupPreferences(browser.storage.local)});badge();broadcastConnection(true);};
       ws.onmessage=async event=>{
         let m;try{m=JSON.parse(event.data);}catch{return;}
+        if(m.type==='ready'){c.hostMismatch=!EmaoExtensionTools.compatiblePeer(metadata.version,m);return;}
         if(m.type==='cancel'){c.pending.get(m.id)?.abort();return;}
         if(m.type==='visual_status'&&m.pageId&&!paused){void tools?.confirmation(m.pageId,c.scope,['verifying','unknown','stopped','waiting','clear'].includes(m.status)?m.status:'confirmation').catch(()=>{});return;}
         if(m.type!=='request')return;
@@ -225,7 +226,7 @@
       const initializationError = await initialize().then(() => '', error => error.message);
       const live = connected(), scope = live.find(c => c.scope.id === 'default')?.scope ?? live[0]?.scope ?? identities[0];
       return { ...metadata, connected:live.length > 0, identitiesCount:live.length, browserId:scope && browserId(scope),
-        paused, lastError:initializationError || lastError, settings:await settingsStore.read(), features:tools?.features, capabilities };
+        paused, lastError:initializationError || lastError || (live.some(c=>c.hostMismatch)?tr(EmaoExtensionTools.compatibilityWarning):''), settings:await settingsStore.read(), features:tools?.features, capabilities };
     })();
     if(m?.type==='setPaused')return initialize().then(()=>setPaused(m.paused));
     if(m?.type==='reconnect')return reconnect();

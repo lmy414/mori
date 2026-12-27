@@ -19,6 +19,14 @@ node bin/emao-browser.mjs restart
 
 Reload the extension and reconnect MCP clients. For a signed Firefox installation, update to the corresponding signed build. Copy the connector configuration again if Node.js or the checkout moved. Mori retains the extension IDs, native host name, state directory and `emao_browser` tool name.
 
+### Check that both components match
+
+Source builds and the published v0.5.0 release may display the same version number. With the updated MCP client, check `compatibilityWarning` on `browsers`, its entries and `status`. Updated extensions also display a warning in Settings. A browser can still connect while missing newer actions.
+
+Once tasks finish, update and restart the local host as above. Reload the extension built from the same directory, reconnect MCP and try an action on a regular HTTP test page. In Chrome, leave Developer mode on and check that the unpacked extension is still enabled. Use a matching host for a signed Firefox build. To test source before a new signed build is available, temporarily load the extension in a separate profile.
+
+To roll back, restore both v0.5.0 components, restart the host and reconnect clients. Record the old motion preferences before upgrading and check them again after rolling back. Older versions cannot read the new three-level setting. Keep your profile.
+
 ## Prerequisites
 
 - **OS**: Windows 10 or Windows 11
