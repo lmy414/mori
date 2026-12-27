@@ -30,7 +30,7 @@ The install uses npm's public registry with the versions and integrity hashes in
 
 ## Review and recovery
 
-Start the PR body with exactly `Closes #N` on its own line, replacing N with the open issue number. Use no other numeric issue or PR references in the body. Keep closing keywords out of commits. Verify the **Development** panel. Check the latest revision with `gh pr view --json baseRefName,headRefOid,closingIssuesReferences,mergeable,reviewDecision,reviews,statusCheckRollup` and inspect review threads. Record command results, environment, failures, skipped checks, risks and rollback in the PR. A passing check does not grant approval.
+Start the PR body with exactly `Closes #N` on its own line, replacing N with the open issue number. Reference earlier issues, PRs or evidence freely for context. Use a closing directive only on the first line, even for the same issue. Keep closing keywords out of commits. Verify the **Development** panel. Check the latest revision with `gh pr view --json baseRefName,headRefOid,closingIssuesReferences,mergeable,reviewDecision,reviews,statusCheckRollup` and inspect review threads. Record command results, environment, failures, skipped checks, risks and rollback in the PR. A passing check does not grant approval.
 
 For a live read-only recheck in Bash, replace 42 in both places. Run in the target repository with read access to issues and PRs.
 

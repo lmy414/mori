@@ -4,8 +4,11 @@ export function issueNumber(body) {
   const [line, ...rest] = (body ?? '').split(/\r?\n/);
   const number = Number(/^Closes #([1-9]\d*)$/.exec(line)?.[1]);
   if (!Number.isSafeInteger(number)) throw Error('Start the PR body with one line: Closes #123 (use the real issue number).');
-  if (/(?:#|\bGH-|\/(?:issues|pull)\/)\d+/i.test(rest.join('\n'))) {
-    throw Error('Keep only the first issue reference in the PR body.');
+  // GitHub can collapse repeated directives for the same issue into one link.
+  // Plain references to prior work and screenshots do not close an issue.
+  const closing = /\b(?:close[sd]?|fix(?:ed|es)?|resolve[sd]?)(?:\s*:\s*|\s+)(?:(?:[\w.-]+\/[\w.-]+)?#|GH-|https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/)\d+/i;
+  if (closing.test(rest.join('\n'))) {
+    throw Error('Use a closing directive only on the first line. Cite prior work without a closing keyword.');
   }
   return number;
 }

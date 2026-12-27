@@ -1,5 +1,5 @@
 Closes #
-<!-- Complete the first line with the one open issue number. No other issue references. -->
+<!-- Fill in the open issue number above. Cite related work below without additional closing directives. -->
 
 ## Change · 改动
 

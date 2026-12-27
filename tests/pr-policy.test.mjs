@@ -29,12 +29,27 @@ test('one standalone closing line, including after a PR edit', () => {
     'Fixes #41', 'closes #41', 'Closes other/repo#41', 'Closes #41, #42',
     '> Closes #41', '<!-- Closes #41 -->', '```\nCloses #41\n```', '## Notes\nCloses #41',
   ]) assert.throws(() => issueNumber(body), /Start the PR body/);
-  for (const extra of ['Closes #41', 'fixed: org/repo#9', 'Resolves GH-9', 'https://github.com/o/r/issues/9', '#12']) {
-    pr.body = 'Closes #41\n' + extra;
-    assert.throws(() => check(response), /only the first/);
-  }
   pr.body = 'Closes #40';
   assert.throws(() => check(response), /open issue/);
+});
+
+test('background references and evidence are allowed without a second closing directive', () => {
+  const { pr, response } = fixture();
+  for (const text of [
+    'History: #12, GH-7 and org/repo#3', 'https://github.com/o/r/issues/9',
+    'Screenshot: https://github.com/o/r/pull/12#issuecomment-7', 'Color #123456',
+    'The fix follows the example in #12. See [the previous PR](https://github.com/o/r/pull/28).',
+  ]) {
+    pr.body = 'Closes #41\n\n' + text;
+    assert.equal(check(response), 41, text);
+  }
+  for (const extra of [
+    'Closes #41', 'Close #9', 'also CLOSED: #9', 'Fix #9', 'fixes #9', 'fixed: org/repo#9',
+    'Resolve #9', 'Resolves GH-9', 'Resolved: https://github.com/o/r/issues/9',
+  ]) {
+    pr.body = 'Closes #41\n\n' + extra;
+    assert.throws(() => check(response), /closing directive/, extra);
+  }
 });
 
 test('check the API link, issue state, repository, base branch and revision', () => {
