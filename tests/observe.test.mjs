@@ -65,6 +65,13 @@ test('short refs are scoped to one task and never reused across a navigation', (
   assert.equal(store.resolveRef(state, 'e2'), 'doc-e1');
   const other = store.ensureScope({ browserId: 'b', sessionId: 's', taskId: 'other' });
   assert.equal(store.resolveRef(other, 'e2'), null);
+  assert.equal(store.currentTarget(other.scope, 'p', 0, 'e2'), null);
+  assert.equal(store.currentTarget(state.scope, 'p', 0, 'e2').fullRef, 'doc-e1');
+  store.record(state, normalizeSnapshot({ revision: 2, documentId: 'd2', controls: [] }), { pageId: 'p' });
+  assert.equal(store.currentTarget(state.scope, 'p', 0, 'e2'), null);
+  store.cleanupScope(state.scope);
+  const recreated = store.record(store.ensureScope(state.scope), snapshot(2), { pageId: 'p' });
+  assert.notEqual(recreated.controls[0].ref, 'e2');
   const delta = buildObservationResult({ entry: second, baseline: first });
   assert.equal(delta.diff.mode, 'full');
   assert.equal(delta.diff.reason, 'navigation_changed');

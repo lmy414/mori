@@ -6,11 +6,12 @@ Start with [installation](installation.md) or [upgrade an existing checkout](ins
 
 ## Recommended Workflow
 
-1. **Discover browsers**: Call `browsers` to list online browsers and identities. When multiple instances are online, pass `browserId` on each call or call `bind` to bind a default target for the current MCP session.
-2. **Locate a page**: Call `list_pages` to get exact `pageId` values. Switching the foreground tab does not retarget an existing `pageId`.
-3. **Observe**: Call `snapshot` or `find` to obtain control `ref` values and the current page `revision`.
-4. **Act**: Pass `pageId`, `ref`, and the latest `revision` when calling `click`, `fill`, `select`, and other actions.
-5. **Verify**: Inspect the action receipt and `observation`. If you receive `STALE_REF` or `STALE_TARGET`, run `snapshot` or `find` again before retrying.
+With one connected browser or a session that already used `bind`, you can omit `browserId`. With multiple browsers or identities and no binding, call `browsers` to select one.
+
+1. Omit `pageId` when the task already has a page or only one tab is open. Switching the foreground tab leaves the task target in place. With multiple tabs and no task page, use `list_pages` to choose an explicit `pageId`.
+2. For a known unique target, use its exact `name` or `role` and `name` directly. Combine known steps on the same page in one `sequence`. Read the page first if a name is ambiguous or the action depends on the current state.
+3. `open` and `navigate` include an observation by default. You can also use `observe` for short refs or `snapshot` and `find` for document refs. Specify `maxText` when you need body text.
+4. Check the receipt, `observation` and page messages first. After `STALE_REF` or `STALE_TARGET`, read the page and verify completed steps before deciding how to continue.
 
 Example tool call:
 

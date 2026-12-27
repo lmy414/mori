@@ -104,13 +104,12 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 
 ## 标准操作流程
 
-通过 MCP 调用 `emao_browser` 时，建议按以下顺序执行：
+调用 `emao_browser` 前先确认要操作的页面。只有一个浏览器，或会话已通过 `bind` 选定浏览器时，可以省略 `browserId`。多个浏览器或身份在线且尚未绑定时，用 `browsers` 选择目标。
 
-1. **发现浏览器**：调用 `browsers` 获取在线浏览器和身份列表。存在多个实例时，在后续调用传入 `browserId`，或先调用 `bind` 绑定当前 MCP 会话的默认目标。
-2. **定位页面**：调用 `list_pages` 获取目标标签页的精确 `pageId`。切走前台标签页后，原 `pageId` 仍然指向同一页面。
-3. **观察页面**：调用 `snapshot` 或 `find` 获取控件 `ref` 和页面 `revision`。
-4. **执行操作**：调用 `click`、`fill`、`select` 等动作时，带上 `pageId`、`ref` 和最近一次读取的 `revision`。
-5. **核对结果**：读取动作回执与 `observation`。已有有效观察时，可直接使用其中的引用执行下一步。若遇到 `STALE_REF` 或 `STALE_TARGET`，重新观察并核对之前的动作，再决定是否继续。
+1. 已有任务页或只有一个标签页时，可以省略 `pageId`。切换前台标签页不会改变当前任务页。多页且目标不明确时，用 `list_pages` 找到并指定 `pageId`。
+2. 已知唯一的控件名称时，直接用精确的 `name` 或 `role` 和 `name` 操作。同页多个已知步骤可以合成一次 `sequence`。有重名、目标不清或需要确认页面状态时，先读取页面。
+3. `open` 和 `navigate` 默认返回观察。也可以通过 `observe` 获取短引用，或用 `snapshot` 和 `find` 获取文档引用。需要正文时可显式传入 `maxText`。
+4. 先核对回执、`observation` 和页面提示。出现 `STALE_REF` 或 `STALE_TARGET` 时，重新观察并核实已执行的步骤，避免重复操作。
 
 示例请求：
 
