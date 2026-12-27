@@ -272,6 +272,7 @@ import { waitForDomQuiet } from './dom-quiet.js';
   function edit(el,value,expectedModalState){
     if(states(el).disabled||states(el).readOnly)throw Error('TARGET_NOT_EDITABLE：目标输入框不可编辑。');
     el.focus();
+    assertFocused(el);
     assertModalState(expectedModalState);
     if(el.isContentEditable)throw Error('NATIVE_INPUT_REQUIRED：富文本必须使用原生输入。');
     const proto=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
@@ -299,6 +300,7 @@ import { waitForDomQuiet } from './dom-quiet.js';
       }
     }
     el.focus();
+    assertFocused(el);
     assertModalState(a.expectedModalState);
     markMutated();
     const expected = replace ? text : value.slice(0, start) + text + value.slice(end);
@@ -332,6 +334,7 @@ import { waitForDomQuiet } from './dom-quiet.js';
     const options = { key, bubbles: true, composed: true, cancelable: true,
       ctrlKey: parts.includes('Control'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt'), metaKey: parts.includes('Meta') };
     el.focus();
+    assertFocused(el);
     markMutated();
     el.dispatchEvent(new KeyboardEvent('keydown', options));
     el.dispatchEvent(new KeyboardEvent('keyup', options));
@@ -380,6 +383,42 @@ import { waitForDomQuiet } from './dom-quiet.js';
       return modalIds.get(el);
     });
   }
+  // The last check before an action's own effect starts. Preparation
+  // (scrolling, focusing, the pointer approach) may already have changed the
+  // page, so everything is read again at the boundary: the element must still
+  // be the same live node, interactable, steady, reachable by a pointer and,
+  // for keyboard input, focused. Nothing here changes the page.
+  const rectOf=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+  const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)>3||Math.abs(a.width-b.width)>3||Math.abs(a.height-b.height)>3;
+  function hitIsTarget(el,hit){
+    if(!hit)return false;
+    if(hit===el||el.contains?.(hit)===true)return true;
+    for(let root=el.getRootNode?.();root&&root.host;root=root.host.getRootNode?.())if(root.host===hit)return true;
+    return false;
+  }
+  function occluded(el){
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height)return true;
+    return !hitIsTarget(el,document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).find(node=>!insideOverlay(node)));
+  }
+  const focused=el=>(el.getRootNode().activeElement??document.activeElement)===el;
+  const nextFrame=()=>new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};requestAnimationFrame(finish);setTimeout(finish,50);});
+  async function verifyEffect(el,a,options={}){
+    const {requireFocus=false,requirePointer=true,signature:expected=null,rect=null}=options;
+    if(!el.isConnected||(expected&&signature(el)!==expected))throw Error('STALE_TARGET：目标在最后检查前已变化，请重新观察。');
+    if(!visible(el))throw Error('TARGET_HIDDEN：目标已隐藏，请重新观察。');
+    if(states(el).disabled||el.closest('[inert]'))throw Error('TARGET_DISABLED：目标不可操作。');
+    const before=rectOf(el);
+    if(rect&&moved(before,rect))throw Error('STALE_TARGET：目标位置已变化，请重新观察。');
+    await nextFrame();
+    if(!el.isConnected||moved(rectOf(el),before))throw Error('STALE_TARGET：目标在最后检查期间发生位移，请重新观察。');
+    if(requirePointer&&occluded(el))throw Error('TARGET_OCCLUDED：目标被遮挡，真实操作无法到达。');
+    if(requireFocus&&!focused(el))throw Error('TARGET_NOT_FOCUSED：目标没有获得焦点，输入可能送到别处。');
+  }
+  function assertFocused(el){
+    if(!focused(el))throw Error('TARGET_NOT_FOCUSED：目标没有获得焦点，输入可能送到别处。');
+  }
+
   // Dispatch boundary. The host uses this to tell a refusal that happened
   // before anything changed on the page from a failure that may already have
   // happened. It is only set where the action's own effect starts; scrolling,
@@ -476,6 +515,9 @@ import { waitForDomQuiet } from './dom-quiet.js';
       if(!el?.isConnected||el.getAttribute(record.attribute)!==a.operationId||signature(el)!==record.signature)throw Error('STALE_REF：原生操作目标已变化。');
       if(!visible(el))throw Error('TARGET_HIDDEN：目标已隐藏。');
       if(states(el).disabled||el.closest('[inert]'))throw Error('TARGET_DISABLED：目标不可操作。');
+      // A pointer action needs a reachable target; keyboard input needs focus.
+      if(record.action!=='press'&&occluded(el))throw Error('TARGET_OCCLUDED：目标被遮挡，真实操作无法到达。');
+      if(['fill','type','insert_text','clear','press'].includes(record.action)&&!focused(el))throw Error('TARGET_NOT_FOCUSED：目标没有获得焦点，输入可能送到别处。');
       return {ok:true};
     }
     if(a.action==='native_release'||a.action==='native_finish'){
@@ -503,12 +545,22 @@ import { waitForDomQuiet } from './dom-quiet.js';
     if(!a.domInput&&['press','type','insert_text','clear'].includes(a.action))throw Error('NATIVE_INPUT_REQUIRED：请通过原生浏览器服务执行输入。');
     const el=a.action==='press'&&!a.ref&&!a.selector&&!a.role&&!a.name?document.activeElement:locate(a);
     if(!el||insideOverlay(el))throw Error('EXPLICIT_TARGET_REQUIRED：请指定网页内的控件。');
-    const before=describe(el);if(before.states.disabled)throw Error('TARGET_DISABLED：目标处于禁用状态。');el.scrollIntoView({block:'center',inline:'nearest'});
+    const before=describe(el);if(before.states.disabled)throw Error('TARGET_DISABLED：目标处于禁用状态。');
+    const targetSignature=signature(el);
+    el.scrollIntoView({block:'center',inline:'nearest'});
     const approach=notifyVisual({...a,visualTarget:visualTarget(el,before.name)},el);
     if(approach){
       await approach;
       if(!el.isConnected||locate({...a,ref:before.ref})!==el||states(el).disabled)throw Error('STALE_TARGET：页面操作目标已变化。');
     }
+    const preparedRect=rectOf(el);
+    assertModalState(a.expectedModalState);
+    // Everything above is preparation. Re-verify the live target at the
+    // boundary: same node, interactable, steady, reachable and, for keyboard
+    // input, focused. A refusal here has changed nothing.
+    const needsFocus=['fill','type','insert_text','clear','press'].includes(a.action);
+    if(needsFocus)el.focus({preventScroll:true});
+    await verifyEffect(el,a,{requireFocus:needsFocus,requirePointer:a.action!=='press',signature:targetSignature,rect:preparedRect});
     assertModalState(a.expectedModalState);
     let domEdit;
     if(a.action==='click'){el.focus();assertModalState(a.expectedModalState);markMutated();el.click();}
