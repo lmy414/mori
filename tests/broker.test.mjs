@@ -14,12 +14,12 @@ async function setup(t) {
   t.after(async () => { await broker.close(); await rm(dir, { recursive: true, force: true }); });
   return { broker, dir };
 }
-async function adapter(b, onRequest = a => ({ action: a.action }), id = `chromium:${crypto.randomUUID()}`) {
+async function adapter(b, onRequest = a => ({ action: a.action }), id = `chromium:${crypto.randomUUID()}`, features) {
   const socket = new WebSocket(`ws://127.0.0.1:${b.port}/ws/browser?token=${b.token}`);
   await new Promise((r,j) => { socket.once('open',r);socket.once('error',j); });
   const ready = new Promise(r => socket.on('message', raw => { const m=JSON.parse(raw); if(m.type==='ready')r(); }));
   socket.on('message', async raw => { const m=JSON.parse(raw); if(m.type==='request'){ const result = await onRequest(m.args,m,socket);if(result!==undefined&&socket.readyState===1)socket.send(JSON.stringify({type:'result',id:m.id,ok:true,result})); } });
-  socket.send(JSON.stringify({type:'hello',browserId:id,name:'fixture',state:{paused:false}}));await ready;return {id,socket};
+  socket.send(JSON.stringify({type:'hello',browserId:id,name:'fixture',state:{paused:false,features}}));await ready;return {id,socket};
 }
 test('authentication rejects HTTP and WebSocket requests from unrelated pages',async t=>{
   const {broker:b}=await setup(t);
@@ -62,6 +62,47 @@ test('sidebar takeover interrupts an in-flight batch and preserves another task 
   await Promise.all([stopped, other]);
   assert.deepEqual(seen, ['wait', 'snapshot', 'task_pause']);
   assert.equal(broker.pending.size, 0);
+});
+test('only negotiated Chromium batches can suppress feedback, and spend inspection still runs on each click', async t => {
+  const {broker:b}=await setup(t);
+  const seen=[];
+  const handle=(a,m)=>{
+    seen.push([a.action,m.batchFeedback]);
+    if(a.action==='inspect_target')return {name:'Test',ref:a.ref,url:'http://localhost/'};
+    return {pageId:'p',revision:1,dispatched:true,...(!m.batchFeedback?.defer&&{observation:{pageId:'p',revision:1,controls:[]}})};
+  };
+  const modern=await adapter(b,handle,undefined,{batchFeedback:1});
+  const old=await adapter(b,handle);
+  const steps=[{action:'click',ref:'one'},{action:'click',ref:'two'}];
+  const args={action:'batch',pageId:'p',revision:1,sessionId:'s',steps};
+  const result=await requestAt(b,{...args,browserId:modern.id});
+  assert.equal(result.status,'completed');
+  assert.deepEqual(seen.splice(0),[['inspect_target',undefined],['click',{defer:true}],['inspect_target',undefined],['click',{defer:false,continuousClick:true}]]);
+  await requestAt(b,{...args,browserId:old.id,batchFeedback:{defer:true}});
+  assert.deepEqual(seen.splice(0),[['inspect_target',undefined],['click',undefined],['inspect_target',undefined],['click',undefined]]);
+  await requestAt(b,{action:'click',pageId:'p',ref:'one',browserId:modern.id,batchFeedback:{defer:true,continuousClick:true}});
+  assert.deepEqual(seen,[['inspect_target',undefined],['click',undefined]]);
+});
+test('local conditions negotiate capability and reject an invalid checked batch before its first action', async t => {
+  const { broker } = await setup(t);
+  const seen = [];
+  const handler = args => { seen.push(args.action); return { pageId: 'p', revision: 1, stateChangeVerified: true, condition: { satisfied: true } }; };
+  const old = await adapter(broker, handler);
+  const firefox = await adapter(broker, handler, `firefox:${crypto.randomUUID()}:Container_1`, { localConditions: 1 });
+  const modern = await adapter(broker, handler, undefined, { localConditions: 1, batchFeedback: 1 });
+  const scope = { pageId: 'p', revision: 1, sessionId: 's' };
+  const condition = { selector: '#unique', state: 'ready' };
+  for (const browserId of [old.id, firefox.id]) {
+    await assert.rejects(broker.perform({ ...scope, browserId, action: 'check_state', condition }), /UNSUPPORTED_CONDITION/);
+  }
+  assert.deepEqual(seen, []);
+  await assert.rejects(broker.perform({ ...scope, browserId: modern.id, action: 'batch', steps: [
+    { action: 'click', selector: '#open', guard: { after: condition } }, { action: 'evaluate', script: '1' },
+  ] }), /INVALID_CONDITION/);
+  assert.deepEqual(seen, []);
+  const result = await broker.perform({ ...scope, browserId: modern.id, action: 'check_state', condition });
+  assert.equal(result.stateChangeVerified, true);
+  assert.deepEqual(seen, ['check_state']);
 });
 test('disconnect rejects in-flight work and reconnect never replays it',async t=>{
   const {broker:b}=await setup(t);let sent;const a=await adapter(b,(_args,m,ws)=>{sent=m.id;ws.close();});

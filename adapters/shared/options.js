@@ -301,6 +301,8 @@ import { createTheme } from './theme.js';
     for (const input of radios) input.checked = String(settings[input.name]) === input.value;
     if (document.activeElement !== prefix) prefix.value = settings.groupPrefix ?? '';
     for (const segments of settingsBox.querySelectorAll('.segments')) syncSegment(segments);
+    const notice = $('trajectoryNotice');
+    if (notice) notice.hidden = settings.trajectoryNotice !== 'snappy';
     settingsBox.disabled = false;
   }
 
@@ -342,10 +344,23 @@ import { createTheme } from './theme.js';
 
   function wireAutomation() {
     $('taskIdleMinutes').addEventListener('change', event => { void save('taskIdleMinutes', Number(event.target.value)); });
+    $('trajectoryNoticeDismiss')?.addEventListener('click', () => { void writeSettings('dismissTrajectoryNotice'); });
     for (const input of switches) input.addEventListener('change', () => { void save(input.id, input.checked); });
-    for (const input of radios) input.addEventListener('change', () => {
-      if (input.checked) void save(input.name, input.name === 'defaultNewTabFront' ? input.value === 'true' : input.value);
-    });
+    for (const input of radios) {
+      let last = { value: null, at: 0 };
+      const commit = () => {
+        if (!input.checked) return;
+        const value = input.name === 'defaultNewTabFront' ? input.value === 'true' : input.value;
+        // One interaction fires both click and change; a click on the already
+        // selected tier must still persist the explicit choice.
+        const now = Date.now();
+        if (last.value === value && now - last.at < 250) return;
+        last = { value, at: now };
+        void save(input.name, value);
+      };
+      input.addEventListener('change', commit);
+      if (input.name === 'trajectory') input.addEventListener('click', commit);
+    }
     const savePrefix = () => {
       if (Array.from(prefix.value.trim()).length > 12) prefix.value = normalizePrefix(prefix.value);
       void save('groupPrefix', prefix.value);

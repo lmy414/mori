@@ -10,13 +10,20 @@ import { createBroker } from '../lib/broker.mjs';
 import { verifyMcpPage } from './mcp-client.mjs';
 import { defaultSettings } from '../adapters/shared/settings.js';
 import { verifySidebar, verifyTaskTabs } from './browser-agent.mjs';
+import { isolatedChromiumExtension } from './isolated-chromium.mjs';
 
 const runDir=await fs.mkdtemp(path.join(os.tmpdir(),'emao-chromium-')),stateDir=path.join(runDir,'bridge');
 const report={startedAt:new Date().toISOString(),checks:[]};
 const check=(name,condition)=>{assert.ok(condition,name);report.checks.push({name,pass:true});console.log('PASS '+name);};
-const until=async(fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,100));}throw Error('等待超时');};
+const until=async(fn,ms=30000,interval=100)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,interval));}throw Error('等待超时');};
 const html=`<!doctype html><meta charset="utf-8"><title>Mori local fixture</title><h1>浏览器扩展测试</h1><label>标题<input id="title"></label><label>密码<input id="secret" type="password" value="PRIVATE_SECRET"></label><button id="save" onclick="document.querySelector('#result').textContent=document.querySelector('#title').value">保存草稿</button><output id="result"></output><span id="generate-label">立即生成</span><button id="generate" aria-labelledby="generate-label" onclick="this.dataset.clicked='yes'">开始</button><label>选择<select id="select"><option value="a">第一项</option><option value="b">第二项</option></select></label><label><input type="checkbox" id="check">同意</label><div id="rich" contenteditable="true" aria-label="正文" style="border:1px solid;padding:12px">初稿</div><input type="file" id="upload" aria-label="附件"><div id="drop" role="button" aria-label="拖放附件" style="padding:20px" ondragover="event.preventDefault()" ondrop="event.preventDefault();this.textContent=event.dataTransfer.files[0].name">拖放附件</div><iframe src="/frame" title="嵌套表单"></iframe><iframe srcdoc='<label>空白框架<input id="inside"></label>' title="srcdoc"></iframe><a download="fixture.txt" href="/download" id="download">下载文件</a><div style="height:1800px;background:linear-gradient(white,#eef)"></div><script>window.pageOnly=42</script>`;
-const server=http.createServer((req,res)=>{if(req.url==='/download'){res.writeHead(200,{'Content-Type':'text/plain','Content-Disposition':'attachment; filename="fixture.txt"'});res.end('download fixture');return;}res.writeHead(200,{'Content-Type':'text/html;charset=utf-8',...(req.url?.startsWith('/overlay')?{'Content-Security-Policy':"require-trusted-types-for 'script'; trusted-types 'none'; style-src 'none'"}:{})});res.end(req.url?.startsWith('/frame')?'<label>框架输入<input id="inside"></label>':html);});
+const sequenceHtml=`<!doctype html><meta charset="utf-8"><title>Sequence fixture</title>
+<label>标题<input id="title"></label><label>简介<input id="body"></label><label>密码<input type="password" value="PRIVATE_SECRET"></label>
+<button id="menu" onclick="setTimeout(()=>{const b=document.createElement('button');b.textContent='动态选项';b.onclick=()=>{document.querySelector('output').textContent=b.textContent;b.remove()};document.querySelector('#choices').append(b)},250)">打开选择</button><div id="choices"></div><output></output>
+<button id="replace" onclick="document.querySelector('#body').replaceWith(document.querySelector('#body').cloneNode())">替换简介</button>
+<button id="modal" onclick="document.querySelector('dialog').showModal()">打开弹窗</button><dialog><button onclick="this.parentElement.close()">关闭弹窗</button></dialog>
+<button id="risk" onclick="this.dataset.clicked='yes'">立即生成</button><button id="alert" onclick="alert('本地测试弹窗')">打开原生提示</button>`;
+const server=http.createServer((req,res)=>{if(req.url==='/download'){res.writeHead(200,{'Content-Type':'text/plain','Content-Disposition':'attachment; filename="fixture.txt"'});res.end('download fixture');return;}res.writeHead(200,{'Content-Type':'text/html;charset=utf-8',...(req.url?.startsWith('/overlay')?{'Content-Security-Policy':"require-trusted-types-for 'script'; trusted-types 'none'; style-src 'none'"}:{})});res.end(req.url?.startsWith('/sequence')?sequenceHtml:req.url?.startsWith('/frame')?'<label>框架输入<input id="inside"></label>':html);});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}/fixture`;
 let context,endpoint;
 try{
@@ -34,7 +41,7 @@ try{
     if (await fs.access(candidate).then(() => true, () => false)) { executablePath = candidate; break; }
   }
   if (!executablePath) throw Error('未找到 Chrome 或 Edge 可执行文件。请设置 EMAO_BROWSER_CHROME。');
- const extension=path.join(ROOT,'adapters/chromium/extension');
+  const extension=await isolatedChromiumExtension(runDir);
   context=await chromium.launchPersistentContext(path.join(runDir,'profile'),{executablePath,env:{...process.env,EMAO_BROWSER_STATE_DIR:stateDir},headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging','--no-first-run','--no-default-browser-check'],viewport:{width:1280,height:900},acceptDownloads:true,reducedMotion:'reduce'});
  const browserSession=await context.browser().newBrowserCDPSession();
   await browserSession.send('Extensions.loadUnpacked',{path:extension});
@@ -48,7 +55,37 @@ try{
    assert.deepEqual(status.settings,defaultSettings('chromium'));
   const tabId=pageId=>Number(pageId.split(':t').at(-1));
   const tab=pageId=>worker.evaluate(id=>chrome.tabs.get(id),tabId(pageId));
- const page=await context.newPage();await page.goto(url);
+  {
+  const sequencePage=await context.newPage();const sequenceUrl=url.replace('/fixture','/sequence');await sequencePage.goto(sequenceUrl);await sequencePage.bringToFront();
+  const sequenceTarget=(await call({action:'list_pages'})).pages.find(p=>p.url===sequenceUrl);
+  const sequenceAct=a=>call({pageId:sequenceTarget.id,revision:sequenceTarget.revision,sessionId:'sequence-test',...a});
+  const sequenceSnapshot=await sequenceAct({action:'snapshot',compact:true});
+  const shared=await sequenceAct({action:'snapshot',compact:true,sharedContext:true,maxText:12000});
+  check('shared_observation_contains_current_refs_without_field_values',shared.controls.some(c=>c.name==='标题')&&shared.controls.every(c=>c.value===undefined)&&!JSON.stringify(shared).includes('PRIVATE_SECRET'));
+  const seqTitle=sequenceSnapshot.controls.find(c=>c.name==='标题').ref,seqBody=sequenceSnapshot.controls.find(c=>c.name==='简介').ref;
+  const seq=operations=>sequenceAct({action:'sequence',operations});
+  const filled=await seq([{action:'fill',ref:seqTitle,text:'标题甲'},{action:'fill',ref:seqBody,text:'正文甲'},{action:'click',name:'打开选择'},{action:'click',name:'动态选项'},{action:'verify',ref:seqTitle,text:'标题甲'}]);
+  check('sequence_form_async_option_and_local_verification',filled.status==='completed'&&filled.completed.length===5&&filled.completed[0].writeVerification.matched&&filled.completed[4].stateChangeVerified&&await sequencePage.locator('output').textContent()==='动态选项'&&await sequencePage.locator('#body').inputValue()==='正文甲');
+  const opened=await seq([{action:'click',name:'打开选择'}]);
+  check('sequence_final_observation_contains_async_option',opened.observation.controls.some(c=>c.name==='动态选项'));
+  await seq([{action:'click',name:'动态选项'}]);
+  const replaced=await seq([{action:'click',name:'替换简介'},{action:'fill',ref:seqBody,text:'禁止写入'},{action:'fill',ref:seqTitle,text:'禁止写入'}]);
+  check('sequence_stale_ref_stops_and_preserves_completed_prefix',replaced.status==='stopped'&&replaced.completed.length===1&&await sequencePage.locator('#title').inputValue()==='标题甲');
+  const recovered=await seq([{action:'fill',name:'简介',text:'恢复后的值'}]);
+  check('sequence_partial_resume_without_replaying_completed_action',recovered.status==='completed'&&await sequencePage.locator('#body').inputValue()==='恢复后的值');
+  const modal=await seq([{action:'click',name:'打开弹窗'},{action:'fill',ref:seqTitle,text:'禁止写入'}]);
+  check('sequence_unexpected_modal_stops_before_following_edit',modal.status==='stopped'&&modal.stopped.reason==='unexpected_dialog'&&await sequencePage.locator('#title').inputValue()==='标题甲');
+  await sequenceAct({action:'click',name:'关闭弹窗'});
+  const pending=await seq([{action:'click',name:'立即生成'},{action:'fill',ref:seqTitle,text:'禁止写入'}]);
+  check('sequence_spend_confirmation_stops_before_dispatch',pending.status==='confirmation_required'&&await sequencePage.locator('#risk').getAttribute('data-clicked')===null&&await sequencePage.locator('#title').inputValue()==='标题甲');
+  sequencePage.on('dialog',()=>{});
+  const dialog=await seq([{action:'click',name:'打开原生提示'},{action:'fill',ref:seqTitle,text:'禁止写入'}]);
+  check('sequence_native_dialog_stops_without_waiting_for_following_edit',dialog.status==='stopped'&&dialog.stopped.code==='DIALOG_OPEN');
+  await sequenceAct({action:'handle_dialog',accept:false});
+  check('sequence_native_dialog_no_following_edit',await sequencePage.locator('#title').inputValue()==='标题甲');
+  await sequencePage.close();
+  }
+  const page=await context.newPage();await page.goto(url);
  const list=await call({action:'list_pages'}),p=list.pages.find(p=>p.url===url);assert.ok(p);
  const act=a=>call({pageId:p.id,...a});
   let snap=await act({action:'snapshot',compact:true});
@@ -219,7 +256,7 @@ try{
     const button=root.querySelector('button'),r=button.getBoundingClientRect();
      const presence=button.parentElement,badge=presence.getBoundingClientRect(),style=getComputedStyle(presence);
       return {visible:!!r.width,button:{x:r.x+r.width/2,y:r.y+r.height/2},pixel:{x:Math.round(badge.x+40),y:Math.round(badge.y+5)},
-        bottom:presence.classList.contains('bottom'),radius:style.borderRadius,blur:style.backdropFilter,
+        top:presence.classList.contains('top'),viewport:{w:innerWidth,h:innerHeight},radius:style.borderRadius,blur:style.backdropFilter,
         pointer:!root.querySelector('.pointer').hidden,motion:root.querySelector('.layer').dataset.motion,trail:root.querySelectorAll('.trail g').length};
   }}))[0].result,visualTarget.tabId);
   const framed=await visual({action:'snapshot'});
@@ -294,12 +331,15 @@ try{
       }
       backdrop.style.background=`rgb(${value} ${value} ${value})`;
     },pageColor);
-    await visualPage.locator('#overlap').evaluate((target,bottom)=>{
-      target.style.top=bottom?'20px':'auto';
+     await visualPage.locator('#overlap').evaluate((target,bottom)=>{
+       target.style.left='calc(50% - 9px)';
+       target.style.top=bottom?'20px':'auto';
       target.style.bottom=bottom?'auto':'28px';
     },bottom);
     await visual({action:'hover',selector:'#overlap'});
-    const bar=await until(async()=>{const state=await internals();return state?.visible&&state.bottom===bottom&&state;});
+    // The stop key sits at the bottom and moves to the top only while a target
+    // in the lower half would be covered by it.
+    const bar=await until(async()=>{const state=await internals();return state?.visible&&state.top===!bottom&&state;});
     assert.equal(bar.radius,'999px');
     assert.equal(bar.blur,'blur(14px)');
     const withBar=await visual({action:'screenshot',showOverlay:true});
@@ -335,7 +375,8 @@ try{
     }
     const root=overlay(), tail=root.querySelector('.trail g:last-child');
     const animation=root.querySelector('.pointer').getAnimations().find(animation=>animation.effect.getKeyframes().some(frame=>frame.translate));
-    return {visible:!document.hidden,flight:!!animation,events:globalThis.emaoLandingEvents,
+     return {visible:!document.hidden,flight:!!animation,events:globalThis.emaoLandingEvents,
+       effects:root.querySelectorAll('.effect').length,focus:!root.querySelector('.focus-ring').hidden,
       tailOffset:tail&&parseFloat(getComputedStyle(tail).strokeDashoffset),tailLength:tail&&parseFloat(getComputedStyle(tail).strokeDasharray)};
   }}))[0].result,{tabId:visualTarget.tabId,setup});
   await visualPage.bringToFront();
@@ -344,7 +385,7 @@ try{
   await visualPage.emulateMedia({reducedMotion:'no-preference'});
   const movingClick=visual({action:'click',selector:'#pointer-landing'});
   void movingClick.catch(()=>{});
-  const flight=await until(async()=>{const state=await overlayProbe();return state.flight&&state.tailOffset>0&&state.tailOffset<state.tailLength&&state;});
+   const flight=await until(async()=>{const state=await overlayProbe();return state.flight&&state.tailOffset>0&&state.tailOffset<state.tailLength&&state;},3000,5);
   assert.ok(flight.visible);
   assert.deepEqual(flight.events,[]);
   await movingClick;
@@ -361,17 +402,17 @@ try{
   const flightAbort=new AbortController();
   const cancelledClick=requestAt(endpoint,{browserId,pageId:visualTarget.id,action:'click',selector:'#pointer-landing'},flightAbort.signal);
   const rejectedClick=assert.rejects(cancelledClick);
-  await until(async()=>(await overlayProbe()).flight);
+   await until(async()=>(await overlayProbe()).flight,3000,5);
   flightAbort.abort();
   await rejectedClick;
-  await until(async()=>!(await overlayProbe()).flight);
+   await until(async()=>{const state=await overlayProbe();return !state.flight&&!state.effects&&!state.focus;});
   assert.equal((await overlayProbe()).events.length,2);
   check('cancelling_pointer_flight_never_dispatches_click',true);
   await visualPage.emulateMedia({reducedMotion:'reduce'});
   await visual({action:'hover',selector:'#title'});
   await visualPage.emulateMedia({reducedMotion:'no-preference'});
   const pausedFlight=assert.rejects(visual({action:'click',selector:'#pointer-landing'}),/aborted|暂停|取消/i);
-  await until(async()=>(await overlayProbe()).flight);
+   await until(async()=>(await overlayProbe()).flight,3000,5);
   const pauseButton=(await internals()).button;
   await visualPage.mouse.click(pauseButton.x,pauseButton.y);
   await pausedFlight;
@@ -386,8 +427,11 @@ try{
   await visual({action:'fill',selector:'#title',text:'后台操作'});
   await visual({action:'screenshot',fullPage:true});
   check('background_input_and_screenshot_do_not_stall',Date.now()-backgroundStart<4000&&await visualPage.locator('#title').inputValue()==='后台操作');
-  await panel.locator('#overlay').uncheck();
-  check('panel_disables_overlay_and_removes_existing_host',!!await until(async()=>await host()===null&&!(await call({action:'status'})).settings.overlay));
+  await panel.locator('#trajectory input[value=off]').check();
+  check('trajectory_off_keeps_only_the_stop_key',!!await until(async()=>{
+    const state=await internals();
+    return state?.visible&&!state.pointer&&!(await call({action:'status'})).settings.overlay;
+  }));
   await panel.locator('#autoGroup').uncheck();
   await until(async()=>!(await call({action:'status'})).settings.autoGroup);
    const optOut=await call({action:'new_page',url:url+'?settings'});
@@ -396,8 +440,8 @@ try{
    await panel.locator('#advancedToggle').click();
    await panel.locator('#groupPrefix').fill('  Emao  ');
    await panel.locator('#groupColor input[value=purple]').check();
-   await panel.locator('#pointerMotion input[value=snappy]').check();
-   await until(async()=>{const {settings}=await panelStatus();return settings.defaultNewTabFront&&settings.groupPrefix==='Emao'&&settings.groupColor==='purple'&&settings.pointerMotion==='snappy';});
+   await panel.locator('#trajectory input[value=reduced]').check();
+   await until(async()=>{const {settings}=await panelStatus();return settings.defaultNewTabFront&&settings.groupPrefix==='Emao'&&settings.groupColor==='purple'&&settings.trajectory==='reduced';});
    const preferred=await call({action:'new_page',url:url+'?preferred',autoGroup:true,clientName:'claude',sessionId:'panel-brand'});
    const preferredTab=await tab(preferred.pageId);
    const brandedGroup=await worker.evaluate(id=>chrome.tabGroups.get(id),preferredTab.groupId);
@@ -407,10 +451,10 @@ try{
    const forcedBack=await call({action:'new_page',url:url+'?forced-back',front:false});
    assert.equal((await tab(forcedBack.pageId)).active,false);
    check('popup_settings_control_tab_focus_and_group_appearance',true);
-   await panel.locator('#overlay').check();
+   await panel.locator('#trajectory input[value=full]').check();
    await visualPage.bringToFront();
    await visual({action:'hover',selector:'#save'});
-   await until(async()=>{const state=await internals();return state?.motion==='snappy'&&state.visible&&state.pointer;});
+   await until(async()=>{const state=await internals();return state?.motion==='full'&&state.visible&&state.pointer;});
    // Keep the action alive until both storage updates reach the overlay. A fixed
    // four-second action can expire while the background panel is throttled.
    const activeVisual=visual({action:'evaluate',script:`new Promise(resolve=>{
@@ -420,18 +464,17 @@ try{
      setTimeout(finish,15000);
    })`});
    await visualPage.waitForSelector('html[data-visual-ready=yes]');
-   await panel.locator('#showPresenceBar').uncheck();
-   await panel.locator('#pointerMotion input[value=off]').check();
-   await until(async()=>{const state=await internals();return state?.motion==='off'&&!state.visible&&state.pointer;},2500);
-   await panel.locator('#showPresenceBar').check();
-   await until(async()=>(await internals())?.visible,5000);
+   await panel.locator('#trajectory input[value=reduced]').check();
+   await until(async()=>{const state=await internals();return state?.motion==='reduced'&&state.visible&&state.pointer;},2500);
+   await panel.locator('#trajectory input[value=off]').check();
+   await until(async()=>{const state=await internals();return state?.visible&&!state.pointer;},2500);
+   await panel.locator('#trajectory input[value=full]').check();
+   await until(async()=>{const state=await internals();return state?.motion==='full'&&state.pointer;},5000);
    await visualPage.evaluate(()=>window.dispatchEvent(new Event('emao-test-finish')));
    await activeVisual;
-   await panel.locator('#showPresenceBar').uncheck();
-   await until(async()=>!(await panelStatus()).settings.showPresenceBar);
    await visual({action:'hover',selector:'#title'});
-   await until(async()=>{const state=await internals();return state?.motion==='off'&&!state.visible&&state.pointer&&state.trail;},1500);
-   check('presence_and_motion_update_live_in_the_existing_overlay',true);
+   await until(async()=>{const state=await internals();return state?.motion==='full'&&state.pointer&&state.trail;},1500);
+   check('trajectory_tiers_update_live_in_the_existing_overlay',true);
    await panel.locator('#reset').click();
    await panel.locator('#confirmReset').click();
    await panel.locator('#resetFeedback').getByText('已还原').waitFor();

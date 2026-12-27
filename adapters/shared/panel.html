@@ -64,10 +64,19 @@
             <label><input type="radio" name="defaultNewTabFront" value="true"><span>前台</span></label>
           </div>
         </div>
-        <label class="row" for="overlay">
-          <span>虚拟鼠标与操作轨迹</span>
-          <span class="switch"><input id="overlay" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
-        </label>
+        <div class="row">
+          <span id="trajectoryLabel">操作轨迹</span>
+          <div id="trajectory" class="segments segments-three" role="radiogroup" aria-labelledby="trajectoryLabel">
+            <span class="segment-pill" aria-hidden="true"></span>
+            <label><input type="radio" name="trajectory" value="full" checked><span>完整动画</span></label>
+            <label><input type="radio" name="trajectory" value="reduced"><span>减少动画</span></label>
+            <label><input type="radio" name="trajectory" value="off"><span>关闭轨迹动画</span></label>
+          </div>
+        </div>
+        <p id="trajectoryNotice" class="hint" role="status" hidden>
+          <span>旧版「敏捷」指针已并入「操作轨迹」，可在这里重新选择。</span>
+          <button id="trajectoryNoticeDismiss" class="button small" type="button">知道了</button>
+        </p>
         <label class="row" for="hideOverlayOnScreenshot">
           <span>截图时隐藏覆层</span>
           <span class="switch"><input id="hideOverlayOnScreenshot" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
@@ -109,19 +118,6 @@
                 <label title="灰色"><input type="radio" name="groupColor" value="grey" aria-label="灰色"><span></span></label>
               </div>
             </div>
-            <div class="row">
-              <span id="motionLabel">指针动效风格</span>
-              <div id="pointerMotion" class="segments segments-three" role="radiogroup" aria-labelledby="motionLabel">
-                <span class="segment-pill" aria-hidden="true"></span>
-                <label><input type="radio" name="pointerMotion" value="smooth" checked><span>流畅</span></label>
-                <label><input type="radio" name="pointerMotion" value="snappy"><span>敏捷</span></label>
-                <label><input type="radio" name="pointerMotion" value="off"><span>无动画</span></label>
-              </div>
-            </div>
-            <label class="row" for="showPresenceBar">
-              <span>页面操作状态条</span>
-              <span class="switch"><input id="showPresenceBar" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
-            </label>
             <div class="reset-row">
               <button id="reset" class="button" type="button">恢复默认设置</button>
               <span id="resetFeedback" class="reset-feedback" role="status"></span>

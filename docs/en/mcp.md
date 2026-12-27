@@ -6,6 +6,8 @@ Use Claude Code, Codex, Cursor, OpenCode or VS Code with tabs in your signed-in 
 
 For sidebar chat, [choose an ACP agent](usage.md#shared-agent-conversations). To continue a conversation in another client, use the [ACP proxy](agent-sessions.md). MCP alone provides browser tools.
 
+The local program interface (`observe` / `run` / `result`) is described in [Local program interface](local-actions.md).
+
 ## Copy the local configuration
 
 1. [Install the host and extension](installation.md). Check the connection in **Settings → Connection**.
@@ -86,6 +88,18 @@ If the client supports direct tool calls, pass each object to `emao_browser` in 
 ```
 
 Use `bind` to select a default `browserId` for the current session and `unbind` to clear it. Each Firefox or Camoufox container has a separate ID. Before clicking or typing, obtain a fresh `ref` and `revision` from the snapshot. See the [action reference](usage.md#action-reference).
+
+## Same-page action sequences
+
+When Chromium advertises `features.sequences: 1`, use `sequence` to run up to 20 known actions on the same observed `pageId` and `revision`. Each operation identifies a target by `ref`, `selector`, exact `role` and `name`, or a unique actionable control's exact `name`.
+
+```json
+{"action":"sequence","pageId":"page-id","revision":3,"operations":[{"action":"fill","ref":"title-ref","text":"Title"},{"action":"fill","ref":"body-ref","text":"Body"},{"action":"click","ref":"menu-ref"},{"action":"click","name":"Chosen option"},{"action":"verify","ref":"title-ref","text":"Title"}]}
+```
+
+Operations include `fill`, `click`, `select`, `check`, `press`, `wait`, `verify`, and an optional final `snapshot`. Named clicks wait for a unique ready target and pin its reference. `press` requires an explicit target, while `verify` checks the exact value of a field. The result includes the completed prefix and a current observation. A failed action, stale reference, unexpected navigation or dialog, or confirmation stops the remaining steps. Inspect possible dispatched effects before continuing. Older adapters can use `batch`.
+
+The automatically shared sidebar page includes verified page identifiers and actionable control references without automatically including input field values. Use fresh observations when the page changes.
 
 ## Troubleshooting
 

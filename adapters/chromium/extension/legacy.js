@@ -3,7 +3,7 @@ const PAUSED_ERROR='网页操作已被用户暂停，请等待用户恢复。';
 const debuggerController = globalThis.chrome && createDebuggerController(chrome, {
   onStateChanged: () => globalThis.emaoBrowserStateChanged?.(),
 });
-const { cdp, detachAll, getSignal, isPaused, setPaused, setSignal } = debuggerController ?? {};
+const { cdp, detachAll, getSignal, isPaused, setPaused, setSignal, watchDialog, raceDialog, dialogOpen } = debuggerController ?? {};
 function tabFor(params){if(!params.tab)throw Error('EXPLICIT_TARGET_REQUIRED');return chrome.tabs.get(params.tab);}
 // ---------- 动作 ----------
 
@@ -36,7 +36,32 @@ async function exec(tabId, func, args = [], world = 'ISOLATED', ms = 10000) {
 export function createDebuggerController(api, { onStateChanged } = {}) {
   let paused = false, pauseSet = false, operationSignal;
   let transition, latestPause;
-  const attached = new Set(), attaching = new Map();
+  const attached = new Set(), attaching = new Map(), watched = new Set(), dialogs = new Set(), dialogWaiters = new Map();
+  const dialogError = () => Error('DIALOG_OPEN：页面出现原生对话框，动作可能已经派发，先核对并处理弹窗，禁止重放。');
+  function raceDialog(tabId, work) {
+    if (dialogs.has(tabId)) return Promise.reject(dialogError());
+    if (!watched.has(tabId)) return work();
+    let rejectDialog;
+    const interrupted = new Promise((_, reject) => { rejectDialog = reject; });
+    const waiters = dialogWaiters.get(tabId) ?? new Set();
+    dialogWaiters.set(tabId, waiters); waiters.add(rejectDialog);
+    return Promise.race([Promise.resolve().then(() => { if (dialogs.has(tabId)) throw dialogError(); return work(); }), interrupted]).finally(() => {
+      waiters.delete(rejectDialog); if (!waiters.size) dialogWaiters.delete(tabId);
+    });
+  }
+  api.debugger.onEvent?.addListener((src, method) => {
+    if (method === 'Page.javascriptDialogOpening') {
+      dialogs.add(src.tabId);
+      for (const reject of dialogWaiters.get(src.tabId) ?? []) reject(dialogError());
+    } else if (method === 'Page.javascriptDialogClosed') dialogs.delete(src.tabId);
+  });
+  async function watchDialog(tabId) {
+    if (dialogs.has(tabId)) throw dialogError();
+    if (watched.has(tabId)) return;
+    await cdp(tabId, 'Page.enable');
+    watched.add(tabId);
+    if (dialogs.has(tabId)) throw dialogError();
+  }
   let startup = api.storage.local.get({ paused: false }).then(state => {
     if (!pauseSet) paused = state.paused;
   }, () => {}).finally(() => { startup = undefined; });
@@ -56,6 +81,7 @@ export function createDebuggerController(api, { onStateChanged } = {}) {
     const ids = new Set([...attached, ...targets.filter(t => t.attached && t.tabId).map(t => t.tabId)]);
     for (const tabId of ids) { try { await api.debugger.detach({ tabId }); } catch { /* 不是本扩展挂的，或已断开 */ } }
     attached.clear();
+    watched.clear(); dialogs.clear();
   }
 
   async function setPaused(value) {
@@ -105,14 +131,19 @@ export function createDebuggerController(api, { onStateChanged } = {}) {
       }
 
       let out;
-      try { out = await withTimeout(api.debugger.sendCommand({ tabId }, method, params), ms); }
+      try {
+        const send = () => withTimeout(api.debugger.sendCommand({ tabId }, method, params), ms);
+        out = method === 'Page.handleJavaScriptDialog' || method === 'Page.enable' ? await send() : await raceDialog(tabId, send);
+      }
       catch (error) {
         if (/detached while handling command/i.test(String(error))) {
           attached.delete(tabId);
+          watched.delete(tabId); dialogs.delete(tabId);
           throw error;
         }
         if (!/not attached/i.test(String(error))) throw error;
         attached.delete(tabId);
+        watched.delete(tabId); dialogs.delete(tabId);
         if (!cached || !retry) throw error;
         retry = false;
         continue;
@@ -125,12 +156,13 @@ export function createDebuggerController(api, { onStateChanged } = {}) {
   // 用户点掉调试提示条，等同于暂停：不再自动挂回去。
   api.debugger.onDetach.addListener((src, reason) => {
     attached.delete(src.tabId);
+    watched.delete(src.tabId); dialogs.delete(src.tabId);
     if (reason === 'canceled_by_user' && !paused) return setPaused(true).catch(() => {});
   });
-  api.tabs.onRemoved.addListener(id => attached.delete(id));
+  api.tabs.onRemoved.addListener(id => { attached.delete(id); watched.delete(id); dialogs.delete(id); });
 
   return {
-    cdp, setPaused,
+    cdp, setPaused, watchDialog, raceDialog, dialogOpen: tabId => dialogs.has(tabId),
     detachAll: () => enqueueTransition(detachTargets),
     isPaused: () => paused,
     attachedTabs: () => [...attached],
@@ -140,8 +172,9 @@ export function createDebuggerController(api, { onStateChanged } = {}) {
   };
 }
 
-async function mouseClick(tabId, x, y, { button = 'left', count = 1 } = {}) {
-  await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+async function mouseClick(tabId, x, y, { button = 'left', count = 1, move = true, beforePress } = {}) {
+  if (move) await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await beforePress?.();
   await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: count });
   await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: count });
 }
@@ -336,4 +369,4 @@ function waitDownload(id, timeout) {
   });
 }
 
-export { run, exec, cdp, mouseClick, pressKey, detachAll, setSignal, setPaused, isPaused };
+export { run, exec, cdp, mouseClick, pressKey, detachAll, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen };

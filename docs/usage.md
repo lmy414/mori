@@ -96,7 +96,9 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 }
 ```
 
-步骤沿用当前 `pageId` 和已知的 `revision`。发生错误、超时、目标失效或需要确认时，先查看 `completed`、`stopped` 和 `observation`。花费确认通过后，只重发待确认的点击，再提交剩余步骤。
+步骤沿用当前 `pageId` 和已知的 `revision`。已知目标及顺序时，一次提交连续动作。Chromium 扩展和本机服务均支持批次优化时，会自动减少中间观察，逐步验证目标，并在批次结束时返回最新的 `observation`。显式 `snapshot` 和 `find` 仍会执行。菜单选项异步出现时，可以依次提交 `click`、带有精确 `role` 和 `name` 的 `wait`、`click`，无需再次让模型读取整个页面。
+
+发生错误、超时、目标失效、意外导航或需要确认时，先查看 `completed`、`stopped` 和 `observation`。如果无法取得最新观察，`observation` 为 `null`，应重新读取页面。花费确认通过后，只重发待确认的点击，再提交剩余步骤。动作已派发或结果不明时，先核对页面状态，不要重放点击。
 
 每个任务最多使用 3 个工作页。收尾时调用 `task_end`，将交付页面放进 `keepPageIds`。默认情况下，未收尾的临时页空闲满 15 分钟后，服务会在下一次巡检时回收。执行中、等待确认和用户接管的任务会保留页面。用户原有页面、固定页和归属不明的页面不参与自动清理。
 
@@ -108,7 +110,7 @@ node bin/emao-browser.mjs acp opencode "<sessionId>"
 2. **定位页面**：调用 `list_pages` 获取目标标签页的精确 `pageId`。切走前台标签页后，原 `pageId` 仍然指向同一页面。
 3. **观察页面**：调用 `snapshot` 或 `find` 获取控件 `ref` 和页面 `revision`。
 4. **执行操作**：调用 `click`、`fill`、`select` 等动作时，带上 `pageId`、`ref` 和最近一次读取的 `revision`。
-5. **核对结果**：读取动作回执与 `observation`。若遇到 `STALE_REF` 或 `STALE_TARGET`，先重新执行 `snapshot` 或 `find`，再用新引用重试。
+5. **核对结果**：读取动作回执与 `observation`。已有有效观察时，可直接使用其中的引用执行下一步。若遇到 `STALE_REF` 或 `STALE_TARGET`，重新观察并核对之前的动作，再决定是否继续。
 
 示例请求：
 

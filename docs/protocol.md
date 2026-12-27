@@ -39,6 +39,8 @@ MCP 服务优先读取 `EMAO_AGENT_SESSION_ID`，其次读取调用元数据 `_m
 
 任务由 `browserId`、`sessionId` 和 `taskId` 共同确定。省略 `taskId` 时使用 `default`。一次 `batch` 在同一队列内运行 1 至 20 个步骤。步骤不能嵌套批量请求或覆盖会话和浏览器。失败和确认处理见[批量操作与标签页](usage.md#批量操作与标签页)。
 
+Chromium 扩展通过 `state.features.batchFeedback: 1` 声明批次观察优化能力。Broker 仅对支持此能力的扩展，在 WebSocket `request` 消息外层附加 `batchFeedback: {defer: true|false}`。这是 Broker 与扩展之间的内部字段，MCP 和 CLI 的动作参数不能设置它。每步仍经过原有的校验、确认和串行队列。批次结果在 `observation` 返回最新观察，`result` 保留末步回执，不再重复携带同一观察。旧版本继续使用原来的反馈方式。
+
 ### 浏览器注册（`hello`）
 
 扩展须在连接后 5 秒内发送 `hello`。注册成功后，Broker 返回 `ready`。设置 `preheat: true` 可以请求预先连接默认 Agent。更换默认 Agent 后，扩展可单独发送 `preheat` 帧。下面是简化的注册请求。

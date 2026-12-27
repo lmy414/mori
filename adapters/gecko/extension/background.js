@@ -1,6 +1,6 @@
 // The extension executes actions received from the local Broker.
 (() => {
-  const capabilities=['status','list_pages','open_browser','new_page','open','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload','task_end','task_keep','task_pause','task_touch','task_cleanup'];
+  const capabilities=['status','list_pages','open_browser','new_page','open','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload','task_end','task_keep','task_pause','task_touch','task_cleanup','sequence','batch','check_state'];
   const connections=new Map(),downloads=[];
   const menuIds={settings:'emao-settings',pause:'emao-pause',reconnect:'emao-reconnect'};
   const { tr, watchLanguage, createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
@@ -110,7 +110,7 @@
     syncMenus();
     if(paused){
       for(const connection of connections.values())for(const control of connection.pending.values())if(control!==except)control.abort();
-      void tools?.overlay.disableAll().catch(()=>{});
+       void tools?.overlay.pauseAll().catch(()=>{});
     }
     await browser.storage.local.set({paused});
     await publish();
@@ -135,6 +135,11 @@
       });
     })().catch(e=>{initializing=null;throw e;});return initializing;
   }
+  // Extension pages follow the browser connection by event, so a panel that
+  // opened before the browser registered does not keep a stale "not connected".
+  function broadcastConnection(connected){
+    try{const pending=browser.runtime.sendMessage({type:'emao_connection',connected});if(pending&&typeof pending.catch==='function')pending.catch(()=>{});}catch{/* no page is listening */}
+  }
   async function connect(scope){
     const current=connections.get(scope.id);
     if(current?.connecting||current?.socket?.readyState<=1){current.scope=scope;return;}
@@ -145,27 +150,32 @@
       const ws=new WebSocket(`ws://127.0.0.1:${e.port}/ws/browser?token=${e.token}`);c.socket=ws;
       const timer=setTimeout(()=>{if(ws.readyState===0)ws.close();},8000);
       ws.onopen=async()=>{clearTimeout(timer);c.connecting=false;lastError='';send(ws,{type:'hello',browserId:browserId(c.scope),name:displayName(c.scope),capabilities,state:await state(c.scope),
-        preheat:true,...await EmaoExtensionTools.warmupPreferences(browser.storage.local)});badge();};
+        preheat:true,...await EmaoExtensionTools.warmupPreferences(browser.storage.local)});badge();broadcastConnection(true);};
       ws.onmessage=async event=>{
         let m;try{m=JSON.parse(event.data);}catch{return;}
         if(m.type==='cancel'){c.pending.get(m.id)?.abort();return;}
+        if(m.type==='visual_status'&&m.pageId&&!paused){void tools?.confirmation(m.pageId,c.scope,['verifying','unknown','stopped','waiting','clear'].includes(m.status)?m.status:'confirmation').catch(()=>{});return;}
         if(m.type!=='request')return;
         const controller=new AbortController();c.pending.set(m.id,controller);
         try{
           const a={...m.args};let result;
-          if(a.action==='setPaused')result=await setPaused(a.paused,controller);
+          if(a.action==='setPaused'){
+            // A pause must never wait behind the work it is meant to stop.
+            if(a.paused!==false)for(const [id,p] of c.pending)if(id!==m.id)p.abort();
+            result=await setPaused(a.paused,controller);
+          }
           else if(a.action==='status')result=await state(c.scope);
           else{
-            if(paused&&(!taskActions.has(a.action)||['task_end','task_cleanup'].includes(a.action)))throw Error('网页操作已被用户暂停，请等待用户恢复。');
+            if(paused&&(!taskActions.has(a.action)||['task_end','task_cleanup'].includes(a.action)))throw Object.assign(Error('网页操作已被用户暂停，请等待用户恢复。'),{stage:'before_dispatch'});
             if(a.action==='tabs')a.action='list_pages';if(a.action==='eval'){a.action='evaluate';a.world='main';}
-            if(!['inspect_target','handle_dialog'].includes(a.action)&&!capabilities.includes(a.action))throw Error(`UNSUPPORTED_ACTION：${runtime ? 'Camoufox' : 'Firefox'} 不支持 ${a.action}，请先 status 查看 capabilities。`);
-            result=await tools.execute(a,controller.signal,c.scope);
+            if(!['inspect_target','handle_dialog'].includes(a.action)&&!capabilities.includes(a.action))throw Object.assign(Error(`UNSUPPORTED_ACTION：${runtime ? 'Camoufox' : 'Firefox'} 不支持 ${a.action}，请先 status 查看 capabilities。`),{stage:'before_dispatch'});
+            result=await tools.execute(a,controller.signal,c.scope,m.batchFeedback);
           }
           send(ws,{type:'result',id:m.id,ok:true,result});
-        }catch(e){send(ws,{type:'result',id:m.id,ok:false,error:e.message});}
+        }catch(e){send(ws,{type:'result',id:m.id,ok:false,error:e.message,...(e.stage==='before_dispatch'||e.stage==='after_dispatch'?{stage:e.stage}:{})});}
         finally{c.pending.delete(m.id);checkpoint().catch(()=>{});}
       };
-      ws.onclose=()=>{clearTimeout(timer);c.connecting=false;for(const p of c.pending.values())p.abort();if(connections.get(scope.id)===c)connections.delete(scope.id);badge();};
+      ws.onclose=()=>{clearTimeout(timer);c.connecting=false;for(const p of c.pending.values())p.abort();if(connections.get(scope.id)===c)connections.delete(scope.id);badge();broadcastConnection(false);};
       ws.onerror=()=>{lastError=tr('浏览器服务连接中断');};
     }catch(error){lastError=error.message;c.connecting=false;if(connections.get(scope.id)===c)connections.delete(scope.id);badge();}
   }
@@ -194,7 +204,7 @@
     void refreshing.catch(() => {});
   }
   browser.storage.onChanged.addListener(async (changes,area)=>{
-    if(area!=='local'||!(changes.emaoDefaultAgent||changes.emaoDisabledAgents||changes.emaoAgentRevision))return;
+    if(area!=='local'||!(changes.emaoDefaultAgent||changes.emaoDisabledAgents||changes.emaoAgentRevision||changes.emaoDefaults))return;
     const prefs=await EmaoExtensionTools.warmupPreferences(browser.storage.local);
     for(const c of connected())send(c.socket,{type:'preheat',...prefs});
   });

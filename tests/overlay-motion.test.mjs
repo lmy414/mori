@@ -41,13 +41,24 @@ test('overlay movement accelerates from rest and decelerates over the longer par
   assert.ok(speeds[Math.floor(speeds.length * .75)] > fastest * .25);
 });
 
-test('snappy motion uses 55% of smooth duration and off lands directly', () => {
+test('only two motion styles remain: full animation and a direct landing', () => {
   const from = { x: 20, y: 20 }, to = { x: 420, y: 360 };
   const smooth = planMotion(from, to);
-  const snappy = planMotion(from, to, undefined, 'snappy');
-  assert.equal(snappy.duration, smooth.duration * 0.55);
-  assert.deepEqual(snappy.points.map(({ x, y }) => [x, y]), smooth.points.map(({ x, y }) => [x, y]));
+  assert.ok(smooth.duration >= 280 && smooth.duration <= 520);
   assert.deepEqual(planMotion(from, to, undefined, 'off'), {
     duration: 0, points: [{ ...from, tilt: 0, offset: 0 }, { ...to, tilt: 0, offset: 1 }],
   });
+  assert.equal(planMotion(from, to, undefined, 'reduced').duration, 0);
+});
+
+test('consecutive known clicks shorten the approach while preserving its destination and reduced motion', () => {
+  const from = { x: 12, y: 30 }, to = { x: 312, y: 30 };
+  const smooth = planMotion(from, to, 24);
+  const continuous = planMotion(from, to, 24, 'smooth', true);
+  assert.ok(continuous.duration >= 28 && continuous.duration <= 58);
+  assert.ok(continuous.duration < smooth.duration / 2);
+  assert.deepEqual(continuous.points.map(({ x, y }) => [x, y]), smooth.points.filter((_,i)=>i%4===0).map(({ x, y }) => [x, y]));
+  assert.deepEqual(continuous.points.at(-1), smooth.points.at(-1));
+  assert.equal(planMotion(from, to, 24, 'off', true).duration, 0);
+  assert.equal(planMotion(from, from, 24, 'smooth', true).duration, 0);
 });

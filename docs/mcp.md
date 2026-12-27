@@ -6,6 +6,8 @@
 
 只需要在侧栏聊天时，直接[接入 ACP Agent](usage.md#选择-agent)。想在侧栏和终端接续同一段对话时，请看 [ACP 代理](agent-sessions.md)。MCP 连接本身只提供浏览器工具。
 
+本机程序接口（`observe` / `run` / `result`）见[本机程序接口](local-actions.md)。
+
 ## 复制本机配置
 
 1. [安装本机服务和扩展](installation.md)，在“设置 → 连接与诊断”中确认浏览器已连接。
@@ -86,6 +88,47 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 ```
 
 多浏览器场景可用 `bind` 为当前会话设置默认 `browserId`，用 `unbind` 解除。Firefox 和 Camoufox 的不同容器各有一个 `browserId`。后续点击或输入前，先从最新快照读取 `ref` 和 `revision`。详见[动作总览](usage.md#动作总览)。
+
+## 同页连续操作
+
+Chromium 返回 `features.sequences: 1` 时，已知多个字段及后续动作可使用 `sequence`，一次工具调用执行同一页面的最多 20 个步骤。`pageId` 和 `revision` 取自当前观察。每个步骤填写精确 `ref`、`selector`、`role` 与 `name`，或唯一可操作控件的完整 `name`。
+
+```json
+{"action":"sequence","pageId":"page-id","revision":3,"operations":[{"action":"fill","ref":"title-ref","text":"标题"},{"action":"fill","ref":"body-ref","text":"正文"},{"action":"click","ref":"menu-ref"},{"action":"click","name":"指定选项"},{"action":"verify","ref":"title-ref","text":"标题"}]}
+```
+
+支持 `fill`、`click`、`select`、`check`、`press`、`wait`、`verify` 和末步 `snapshot`。精确命名点击会有界等待目标就绪并绑定真实引用。`press` 必须给出明确目标，`verify` 核对明确字段完整值。普通表单无需自行构造 Guard。成功回执包含已完成步骤及当前观察，可以据此继续。失败、目标失效、意外导航、弹窗或确认会停止后续步骤，核对已完成范围及可能派发的动作后再继续。旧适配器继续使用 `batch`。
+
+侧栏自动分享的网页上下文包含已验证页面标识和可操作控件引用，不自动附带输入字段值。仍须按后续实际状态核对，页面变化后使用最新观察。
+
+## 单步局部核验
+
+当 `browsers` 返回的 Chromium `features.localConditions` 为 `1` 时，可以让浏览器核对单个动作的前后状态。每次调用仍使用明确的 `pageId` 和最新 `revision`。目标使用已观察到的 `ref`、唯一的 CSS 选择器或精确的 `role` 和 `name`。
+
+例如，先选中正文编辑器内唯一的短句，再执行加粗。以下是两次独立的工具调用，`editor-ref` 和页面版本取自最新快照。
+
+```json
+{"action":"select_text","pageId":"<pageId>","revision":3,"ref":"editor-ref","text":"需要强调的短句"}
+```
+
+```json
+{
+  "action":"press","pageId":"<pageId>","revision":3,"ref":"editor-ref","key":"Control+B",
+  "guard":{
+    "before":{"ref":"editor-ref","state":"selected","text":"需要强调的短句"},
+    "after":{"ref":"editor-ref","state":"bold","text":"需要强调的短句"},
+    "skipIfSatisfied":true
+  }
+}
+```
+
+`select_text` 核对唯一文本范围和编辑器焦点。`guard.before` 核对选区，`guard.after` 读取实际计算样式。已经加粗时返回 `skipped:true`。`stateChangeVerified:true` 表示指定状态已满足。
+
+打开异步菜单时，可在 `click` 的 `guard.after` 中指定 `{"selector":"#menu-item","state":"ready"}`，浏览器等待目标唯一、可见、可用。超时默认 1000 ms，上限 3000 ms。`check_state` 可用同样的 `condition` 对象单独读状态，支持 `ready`、`value`（完整字段值）、`selected`、`bold`、`italic` 和 `center`。
+
+已知的短流程可在原有 `batch` 中使用这些条件。核验批次必须限定同一页面和版本，最多 20 步，总执行预算 30 s。每个编辑动作都需要明确的核验条件（`select_text` 自带选区核验）。遇到歧义、导航、暂停、确认或状态不匹配时停止后续操作。检查已完成回执和停止位置，再决定下一步。已派发的动作可能产生效果，禁止盲目重放。
+
+局部核验目前支持 Chromium 主文档。其他适配器或旧扩展返回明确的能力错误，可继续使用普通单步操作。CLI 同样接收上述 JSON，例如 `mori call '<JSON>'`。需要测量时可单次添加 `diagnostics:true`，返回耗时，不包含额外页面正文。
 
 ## 常见问题
 

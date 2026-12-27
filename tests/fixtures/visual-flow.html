@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mori 前台交互验收</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#ecf1f6;color:#1e293b;font:16px system-ui,sans-serif}main{max-width:1040px;margin:auto;padding:44px 24px}h1{font-size:28px;margin:0 0 12px}h2{font-size:20px}section{background:white;border:1px solid #ccd8e5;border-radius:14px;padding:20px;margin:18px 0}button,input,select{font:inherit;padding:12px 16px;border:1px solid #a8bed6;border-radius:8px;background:#f7fafc;color:#193453}button.done{background:#d4efdb;border-color:#42935c;color:#175b2d}#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}#count{font-size:32px;font-weight:bold;color:#175b2d}#stage{position:relative;height:260px;margin-top:12px}#stage button{position:absolute}#nw{top:0;left:0}#ne{top:0;right:0}#sw{bottom:0;left:0}#se{bottom:0;right:0}#center{top:50%;left:50%;transform:translate(-50%,-50%)}#flow{margin-top:180px}#ready{color:#175b2d;font-weight:bold}#log{font-variant-numeric:tabular-nums;color:#48617c}label{display:inline-block;margin:10px}#phase{color:#48617c}
+  #stage.wide{position:fixed;inset:55px 24px 24px;height:auto;margin:0;background:white;border:1px solid #ccd8e5;border-radius:14px;z-index:5}#stage.wide button{margin:14px}#stage.wide #center{margin:0}#stage-exit{top:0;left:50%;transform:translateX(-50%)}
+</style><main><h1>Mori 前台交互验收</h1><div id="phase">待执行</div><section><h2>连续点击</h2><div id="count">0 / 10</div><div id="grid"></div><p id="log">等待真实输入</p></section><section><h2>分散目标</h2><button id="stage-toggle">展开分散目标</button><div id="stage"><button id="nw">左上</button><button id="ne">右上</button><button id="sw">左下</button><button id="se">右下</button><button id="center">中心</button><button id="stage-exit" hidden>退出分散目标</button></div></section><section id="flow"><h2>筛选与结果</h2><button id="open">展开筛选</button><div id="fields" hidden><label>类别 <select id="category"><option>全部</option><option>文档</option><option>图片</option></select></label><label>名称 <input id="query" autocomplete="off"></label><button id="apply">应用筛选</button></div><p id="ready" hidden>筛选结果已就绪</p><button id="choose" hidden>选择结果</button></section></main>
+<script>
+const events=[], paints=[], eventTimings=[], visibility=[];let clicks=0,start=0,total=10;
+if(PerformanceObserver.supportedEntryTypes.includes('event'))new PerformanceObserver(list=>{for(const e of list.getEntries())eventTimings.push({name:e.name,id:e.target?.id,start:e.startTime,duration:e.duration,processingEnd:e.processingEnd,interactionId:e.interactionId})}).observe({type:'event',durationThreshold:16});
+document.addEventListener('visibilitychange',()=>visibility.push({t:performance.now(),hidden:document.hidden}));
+for(let i=1;i<=10;i++){const b=document.createElement('button');b.id='b'+i;b.textContent='按钮 '+i;grid.append(b)}
+function record(e){events.push({id:e.target.id,type:e.type,t:performance.now(),trusted:e.isTrusted,hidden:document.hidden,x:e.clientX,y:e.clientY})}
+document.addEventListener('pointerdown',record,true);document.addEventListener('pointerup',record,true);
+document.addEventListener('click',e=>{
+  record(e);
+  const id=e.target.id;
+  if(!id)return;
+  e.target.classList.add('done');
+  if(/^b\d+$/.test(id)){
+    clicks++;
+    count.textContent=clicks+' / '+total;
+    log.textContent=(performance.now()-start).toFixed(0)+' ms · '+clicks+' 次实际点击';
+    phase.textContent=clicks===total?'连续点击完成':'连续点击中';
+  }
+  if(id==='stage-toggle'){stage.classList.add('wide');document.querySelector('#stage-exit').hidden=false;phase.textContent='分散目标'}
+  if(id==='stage-exit'){stage.classList.remove('wide');e.target.hidden=true;phase.textContent='筛选与结果'}
+  if(id==='open')fields.hidden=false;
+  if(id==='apply'){
+    ready.hidden=true;choose.hidden=true;
+    setTimeout(()=>{ready.hidden=false;choose.hidden=false;paints.push({id:'dependency',t:performance.now()})},450);
+  }
+  if(id==='choose')phase.textContent='流程完成';
+  requestAnimationFrame(()=>{
+    paints.push({id,t:performance.now()});
+    requestAnimationFrame(()=>paints.push({id,afterFrame:true,t:performance.now()}));
+  });
+},true);
+document.addEventListener('input',record,true);document.addEventListener('change',record,true);
+window.resetRun=(size=10)=>{events.length=0;paints.length=0;eventTimings.length=0;visibility.length=0;clicks=0;total=size;start=performance.now();phase.textContent='待执行';count.textContent='0 / '+total;log.textContent='等待真实输入';document.querySelectorAll('.done').forEach(b=>b.classList.remove('done'));return {hidden:document.hidden,timeOrigin:performance.timeOrigin,age:start}};
+window.armRun=()=>{start=performance.now();log.textContent='计时开始 · 等待真实输入'};
+</script></html>

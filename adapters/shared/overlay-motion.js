@@ -5,17 +5,27 @@ export function minimumJerk(t) {
   return u ** 3 * (10 - 15 * u + 6 * u ** 2);
 }
 
-export function planMotion(from, to, width = 24, style = 'smooth') {
+export function planMotion(from, to, width = 24, style = 'smooth', continuousClick = false, clickApproach = false) {
   const dx = to.x - from.x, dy = to.y - from.y, distance = Math.hypot(dx, dy);
   const start = { ...from, tilt: 0, offset: 0 }, end = { ...to, tilt: 0, offset: 1 };
-  if (style === 'off' || !distance) return { duration: 0, points: [start, end] };
+  // Anything other than full animation lands directly; there is no speed mode.
+  if (style !== 'smooth' || !distance) return { duration: 0, points: [start, end] };
 
-  const duration = clamp(280 + 47 * Math.log2(1 + distance / Math.max(1, width)), 280, 520) * (style === 'snappy' ? 0.55 : 1);
+  const relativeDistance = Math.log2(1 + distance / Math.max(1, width));
+  const normalDuration = clamp(280 + 47 * relativeDistance, 280, 520);
+  // Keep a complete approach at input cadence. Hover and other actions keep
+  // their deliberate timing, while clicks retain the same curved easing.
+  // Cadence adapts to the action itself: there is no user-facing speed mode.
+  const duration = continuousClick
+    ? clamp(18 + 12 * relativeDistance, 28, 58)
+    : clickApproach
+      ? clamp(28 + 14 * relativeDistance, 34, 78)
+      : normalDuration;
   const bend = Math.min(46, distance * 0.15);
   const normalX = -dy / distance, normalY = dx / distance;
   const control1 = { x: dx * 0.28 + normalX * bend, y: dy * 0.28 + normalY * bend };
   const control2 = { x: dx * 0.72 + normalX * bend * 0.7, y: dy * 0.72 + normalY * bend * 0.7 };
-  const intervals = 56;
+  const intervals = continuousClick || clickApproach ? 14 : 56;
   const points = Array.from({ length: intervals + 1 }, (_, i) => {
     if (i === 0) return start;
     if (i === intervals) return end;

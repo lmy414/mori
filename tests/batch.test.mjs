@@ -242,6 +242,65 @@ test('a confirmation stops the batch and keeps the original confirmation payload
   assert.match(result.next, /confirmId/);
 });
 
+test('negotiated batches defer only known intermediate actions and return one fresh observation', async () => {
+  const calls=[];
+  const observation={pageId:'page-1',revision:2,controls:[]};
+  const result=await runBatch(base([
+    {action:'click',ref:'menu'}, {action:'wait',role:'button',name:'Item'}, {action:'click',role:'button',name:'Item'}, {action:'snapshot'},
+  ],{pageId:'page-1',revision:2}),async (step,_signal,feedback)=>{
+    calls.push([step.action,feedback?.deferFeedback]);
+    if(step.action==='snapshot')return observation;
+    if(step.action==='wait')return {found:true,pageId:'page-1',revision:2};
+    return {dispatched:true,pageId:'page-1',revision:2};
+  },undefined,{adaptiveFeedback:true});
+  assert.deepEqual(calls,[['click',true],['wait',false],['click',true],['snapshot',false]]);
+  assert.equal(result.status,'completed');
+  assert.equal(result.observation,observation);
+  assert.equal(result.result.controls,undefined);
+  assert.equal(result.completed.filter(r=>r.observed).length,0);
+});
+
+test('negotiated failure and confirmation refresh without reusing prior observation or replaying input', async () => {
+  for(const outcome of ['failure','confirmation','navigation','observation']){
+    const calls=[];
+    const observation={pageId:'page-1',revision:3,controls:[{name:'Fresh'}]};
+    const result=await runBatch(base([
+      {action:'click',ref:'one'}, {action:'click',ref:'two'}, {action:'click',ref:'three'},
+    ],{pageId:'page-1',revision:1}),async (step,_signal,feedback)=>{
+      calls.push([step.action,step.ref]);
+      if(step.action==='snapshot'){assert.equal(step.revision,undefined);return observation;}
+      assert.equal(feedback.deferFeedback,true);
+      if(step.ref==='one')return {dispatched:true,pageId:'page-1',revision:1};
+      if(outcome==='failure')throw Error('STALE_REF：replaced');
+      if(outcome==='confirmation')return {confirmationRequired:true,confirmId:'one-time'};
+      if(outcome==='navigation')return {dispatched:true,pageId:'page-1',revision:2,unexpectedNavigation:true};
+      return {dispatched:true,pageId:'page-1',revision:1,observationError:'lost observation'};
+    },undefined,{adaptiveFeedback:true});
+    assert.equal(result.status,outcome==='confirmation'?'confirmation_required':'stopped');
+    assert.equal(result.observation,observation);
+    assert.deepEqual(calls,[['click','one'],['click','two'],['snapshot',undefined]]);
+    assert.equal(result.completed.length,['navigation','observation'].includes(outcome)?2:1);
+  }
+});
+
+test('negotiated final wait obtains fresh observation, and a failed refresh never returns stale data', async () => {
+  for(const fail of [false,true]){
+    const calls=[];
+    const result=await runBatch(base([{action:'click',ref:'menu'},{action:'wait',role:'button',name:'Item'}],{pageId:'page-1',revision:1}),async step=>{
+      calls.push(step.action);
+      if(step.action==='click')return {pageId:'page-1',revision:1,dispatched:true};
+      if(step.action==='wait')return {found:true,pageId:'page-1',revision:1};
+      if(fail)throw Error('disconnected');
+      return {pageId:'page-1',revision:1,controls:[]};
+    },undefined,{adaptiveFeedback:true});
+    assert.deepEqual(calls,['click','wait','snapshot']);
+    assert.equal(result.status,fail?'stopped':'completed');
+    assert.equal(result.completed.length,2);
+    if(fail){assert.equal(result.observation,null);assert.equal(result.observationError,'disconnected');}
+    else assert.deepEqual(result.observation.controls,[]);
+  }
+});
+
 test('cancellation stops immediately and reports the completed prefix without replay', async () => {
   const calls = [];
   let secondStarted;

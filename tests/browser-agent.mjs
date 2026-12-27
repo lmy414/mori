@@ -134,10 +134,20 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     // Stall the context read, then check that sending has already updated the UI.
     await sidebar.evaluate(() => {
       const original = chrome.scripting.executeScript.bind(chrome.scripting);
+      const originalSend = WebSocket.prototype.send;
+      const restore = () => { chrome.scripting.executeScript = original; WebSocket.prototype.send = originalSend; };
       chrome.scripting.executeScript = args => new Promise((resolve, reject) => {
-        chrome.scripting.executeScript = original;
+        restore();
         window.finishRead = () => original(args).then(resolve, reject);
       });
+      WebSocket.prototype.send = function(message) {
+        if (typeof message === 'string' && JSON.parse(message).method === 'share_page') {
+          restore();
+          window.finishRead = () => originalSend.call(this, message);
+          return;
+        }
+        return originalSend.call(this, message);
+      };
     });
     await send('one');
     await sidebar.locator('#outgoing .tx-user-text').filter({ hasText: 'one' }).waitFor();
@@ -377,7 +387,7 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     const directory = sidebar.locator('#chooseDirectory');
     const initial = await directory.getAttribute('title');
     await sidebar.evaluate(folder => {
-      const original = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
+      const original = chrome.runtime.sendNativeMessage?.bind(chrome.runtime) ?? (() => Promise.reject(Error('Native Messaging disabled in isolated Chromium test')));
       let cancelled = false;
       chrome.runtime.sendNativeMessage = async (host, message) => {
         if (message.operation !== 'selectDirectory') return original(host, message);
