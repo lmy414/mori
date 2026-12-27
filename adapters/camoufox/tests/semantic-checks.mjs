@@ -28,8 +28,33 @@ export async function semanticChecks({call,evaluate,identity,otherIdentity,other
     const late=await act({action:'find',query:'深处按钮 349'});check('semantic_find_beyond_default_cutoff',late.controls.length===1&&late.controls[0].name==='深处按钮 349');
     const frames=(await act({action:'snapshot'})).frames,frame=frames.find(f=>f.url.includes('/semantic-frame'));assert.ok(frame);
     const nested=await act({action:'snapshot',frameId:frame.frameId}),field=nested.controls.find(c=>c.name==='框架备注');assert.ok(field);
-    await act({action:'fill',frameId:frame.frameId,ref:field.ref,text:'FRAME_ONLY'});
-    check('semantic_cross_origin_frame_ref',nested.frameId===frame.frameId&&nested.identity===identity);
+    const inside=async script=>(await act({action:'evaluate',frameId:frame.frameId,script})).result;
+    const fillFrame=text=>act({action:'fill',frameId:frame.frameId,ref:field.ref,text});
+    // A background cross-origin frame may refuse focus. Never retry by
+    // changing tabs or typing into a different document on the user's behalf.
+    assert.equal(await inside('document.hidden'),true);
+    await assert.rejects(fillFrame('BACKGROUND'),/TARGET_NOT_FOCUSED/);
+    check('semantic_unfocused_frame_keeps_background_and_value',
+      await inside("document.hidden && document.querySelector('input').value === ''"));
+
+    await act({action:'focus'});
+    assert.equal(await inside('document.hidden'),false);
+    await inside(`() => {
+      const other=document.createElement('input');
+      other.id='focus-trap';
+      document.body.append(other);
+      document.querySelector('input').addEventListener('focus',()=>other.focus(),{once:true});
+      return true;
+    }`);
+    await assert.rejects(fillFrame('WRONG_FOCUS'),/TARGET_NOT_FOCUSED/);
+    check('semantic_frame_stolen_focus_never_receives_input',
+      await inside("document.activeElement.id === 'focus-trap' && [...document.querySelectorAll('input')].every(el=>!el.value)"));
+    const fresh=await act({action:'snapshot',frameId:frame.frameId});
+    const currentField=fresh.controls.find(c=>c.name==='框架备注');
+    assert.ok(currentField?.ref);
+    await act({action:'fill',frameId:frame.frameId,ref:currentField.ref,text:'FRAME_ONLY'});
+    check('semantic_cross_origin_frame_ref',nested.frameId===frame.frameId&&nested.identity===identity&&
+      await inside("document.querySelector('input').value === 'FRAME_ONLY' && document.querySelector('#focus-trap').value === ''"));
     await assert.rejects(act({action:'fill',ref:field.ref,text:'WRONG_FRAME'}),/STALE_REF/);check('semantic_frame_refs_do_not_cross',true);
     await assert.rejects(call(otherIdentity,{action:'click',pageId:otherPageId,ref:button.ref}),/STALE_REF/);check('semantic_identity_documents_do_not_share_refs',true);
   }finally{await act({action:'close_page'});}
