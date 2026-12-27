@@ -168,7 +168,7 @@ Chrome and Edge return a JPEG preview up to 1280 pixels on the longer edge. Adju
 | `download` | Click a download control and copy the downloaded file to a target path (Chromium) | `pageId`, `ref` / `selector`, `saveAs` / `saveTo` |
 | `download_url` | Download a URL using browser cookies (Chromium) | `pageId`, `src`, `filename`, `saveAs` / `saveTo` |
 | `evaluate` (alias `eval`) | Evaluate a JavaScript expression or function string | `pageId`, `script`, `world` (`isolated` / `main`), `frameId`, `frameRef`, `frame` |
-| `handle_dialog` | Accept or dismiss a native browser dialog (Chromium) | `pageId`, `accept`, `text` |
+| `handle_dialog` | After `DIALOG_OPEN` in Chromium, check what already happened. Handle the prompt manually or follow the user's explicit decision. Observe again before continuing to avoid duplicate submissions. | `pageId`, `accept` (explicit `true` or `false` required), `text` |
 
 ## Semantic Snapshots & Frame Routing
 
