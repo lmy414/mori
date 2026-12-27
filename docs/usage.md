@@ -216,6 +216,8 @@ Chrome 和 Edge 默认返回长边不超过 1280 像素的 JPEG。可用 `maxDim
 - 同源 iframe 或 `srcdoc` 框架：先从快照获取 iframe 的 `ref`，在后续操作传入 `frameRef`，再用 `ref` 或 `selector` 指定框架内的目标元素。
 - 跨域 iframe：从快照的 `frames` 列表中取精确 `frameId` 传入操作，避免按 URL 猜测框架。
 
+Camoufox 的后台跨域框架可能无法取得输入焦点。收到 `TARGET_NOT_FOCUSED` 后先检查目标页面和输入框。需要切换到前台时，明确指定 `pageId` 调用 `focus`，重新读取框架内容，确认原值和目标后再决定是否输入。若网页主动转移焦点，请先处理抢焦点的控件。
+
 ### 写入校验
 
 `fill`、`type` 和 `insert_text` 返回 `writeVerification`，报告预期与实际写入字符数、是否匹配以及目标节点是否被框架重渲染替换。本地校验通过不代表页面已自动保存，业务状态需要通过页面提示或再次 `snapshot` 确认。

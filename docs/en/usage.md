@@ -183,6 +183,8 @@ By default, a snapshot returns up to 150 controls and 8,000 text characters (`li
 - **Same-origin `iframe` or `srcdoc`**: Take the iframe's `ref` from `snapshot`, pass it as `frameRef`, and target elements inside the frame with `ref` or `selector`.
 - **Cross-origin `iframe`**: Use the exact `frameId` reported in `snapshot.frames`.
 
+A cross-origin frame in a background Camoufox tab may be unable to take focus. If you receive `TARGET_NOT_FOCUSED`, check the page and field first. To bring the tab forward, call `focus` with its explicit `pageId`. Read the frame again and confirm the target and its current value before deciding whether to type. If the page redirects focus, resolve the competing control first.
+
 ### Write Verification
 
 `fill`, `type`, and `insert_text` return `writeVerification`, reporting expected vs. actual character counts, whether they matched, and whether the target node was replaced by a framework re-render. Local match confirms input values in the DOM; verify application-level persistence from page feedback or another `snapshot`.
