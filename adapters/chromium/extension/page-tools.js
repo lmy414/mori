@@ -49,26 +49,61 @@
   }
 
   // adapters/shared/dom-quiet.js
-  function waitForDomQuiet(roots, relevant, { initialMs = 60, quietMs = 45, timeoutMs = 360 } = {}) {
+  var options = { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true };
+  function meaningful(record) {
+    return record.type !== "attributes" || record.oldValue !== record.target.getAttributeNS(record.attributeNamespace, record.attributeName);
+  }
+  function watchClickOutput(roots, relevant, visible) {
+    let changed = false;
+    const collect = (records) => {
+      if (changed) return;
+      changed = records.some((record) => {
+        if (record.type === "attributes" || !relevant(record)) return false;
+        const element = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        const output = element?.closest('output,[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]');
+        return !!output && visible(output);
+      });
+    };
+    const observer = new MutationObserver(collect);
+    for (const root of roots) observer.observe(root, { subtree: true, childList: true, characterData: true });
+    const expiry = setTimeout(() => observer.disconnect(), 1500);
+    return () => {
+      clearTimeout(expiry);
+      collect(observer.takeRecords());
+      observer.disconnect();
+      return changed;
+    };
+  }
+  function waitForDomQuiet(roots, relevant, {
+    initialMs = 60,
+    quietMs = 45,
+    timeoutMs = 360,
+    outputChanged = false,
+    busy
+  } = {}) {
     return new Promise((resolve) => {
-      let changed = false, idle, deadline, done = false;
-      const finish = () => {
+      let changed = outputChanged, idle, deadline, done = false;
+      const started = performance.now();
+      const finish = (expired) => {
         if (done) return;
+        const waiting = busy?.() === true;
+        if (!expired && waiting) return;
         done = true;
         clearTimeout(idle);
         clearTimeout(deadline);
         observer.disconnect();
-        resolve({ changed });
+        const reason = waiting ? "busy" : expired ? "deadline" : changed ? "quiet" : "no_change";
+        resolve({ changed, ...busy && { reason, pending: waiting || expired, elapsedMs: Math.round(performance.now() - started) } });
       };
       const observer = new MutationObserver((records) => {
-        if (!records.some(relevant)) return;
+        if (!records.some((record) => relevant(record) && meaningful(record))) return;
         changed = true;
         clearTimeout(idle);
-        idle = setTimeout(finish, quietMs);
+        idle = setTimeout(() => finish(false), quietMs);
       });
-      for (const root of roots) observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
-      idle = setTimeout(finish, initialMs);
-      deadline = setTimeout(finish, timeoutMs);
+      for (const root of roots) observer.observe(root, options);
+      idle = setTimeout(() => finish(false), changed ? quietMs : initialMs);
+      deadline = setTimeout(() => finish(true), timeoutMs);
     });
   }
 
@@ -162,9 +197,9 @@
         const observer = new MutationObserver((records) => {
           if (documentWalk?.observer === observer && structuralChange(records)) invalidateWalk();
         });
-        const options = { subtree: true, childList: true, attributes: true, attributeFilter: ["slot", "name"] };
-        observer.observe(document, options);
-        for (const shadow of shadowRoots.values()) if (shadow) observer.observe(shadow, options);
+        const options2 = { subtree: true, childList: true, attributes: true, attributeFilter: ["slot", "name"] };
+        observer.observe(document, options2);
+        for (const shadow of shadowRoots.values()) if (shadow) observer.observe(shadow, options2);
         documentWalk = { nodes, shadowRoots, slots, observer, truncated };
       }
       return { nodes, truncated };
@@ -499,7 +534,7 @@
       const parts = String(chord ?? "").split("+");
       const key = parts.pop();
       if (!key) throw Error("\u8BF7\u6307\u5B9A\u6309\u952E\u540D\u79F0\u3002\u4F8B\u5982 Enter \u6216 Control+A\u3002");
-      const options = {
+      const options2 = {
         key,
         bubbles: true,
         composed: true,
@@ -512,8 +547,8 @@
       el.focus();
       assertFocused(el);
       markMutated();
-      el.dispatchEvent(new KeyboardEvent("keydown", options));
-      el.dispatchEvent(new KeyboardEvent("keyup", options));
+      el.dispatchEvent(new KeyboardEvent("keydown", options2));
+      el.dispatchEvent(new KeyboardEvent("keyup", options2));
     }
     async function waitForReady(a) {
       const condition = { ref: a.ref, selector: a.selector, role: a.role, name: a.name, state: "ready" };
@@ -551,13 +586,17 @@
         deadline = setTimeout(() => finish({ satisfied: false }), timeout);
       });
     }
-    async function settleObservation(a) {
-      const timeoutMs = Math.max(0, Math.min(420, a.timeout ?? 180));
-      const roots = [document, ...walk().nodes.map((el) => el.shadowRoot).filter(Boolean)];
-      return waitForDomQuiet(roots, (record) => !insideOverlay(record.target) && !(record.type === "attributes" && record.attributeName?.startsWith("data-emao-")), {
-        initialMs: a.initialMs ?? timeoutMs,
-        timeoutMs,
-        quietMs: 45
+    const observationRoots = () => [document, ...walk().nodes.map((el) => el.shadowRoot).filter(Boolean)];
+    const relevantChange = (record) => !insideOverlay(record.target) && !(record.type === "attributes" && record.attributeName?.startsWith("data-emao-")) && !(record.type === "childList" && [...record.addedNodes, ...record.removedNodes].every(overlayNode));
+    function settleObservation(a) {
+      const initialMs = Math.max(0, Math.min(420, a.timeout ?? 180));
+      const roots = observationRoots();
+      return waitForDomQuiet(roots, relevantChange, {
+        initialMs,
+        quietMs: 45,
+        timeoutMs: Math.min(420, initialMs + 45),
+        outputChanged: a.outputChanged === true,
+        busy: () => roots.some((root) => [...root.querySelectorAll('[aria-busy="true" i]')].some(visible))
       });
     }
     function modalState() {
@@ -594,8 +633,8 @@
       requestAnimationFrame(finish);
       setTimeout(finish, 50);
     });
-    async function verifyEffect(el, a, options = {}) {
-      const { requireFocus = false, requirePointer = true, signature: expected = null, rect = null } = options;
+    async function verifyEffect(el, a, options2 = {}) {
+      const { requireFocus = false, requirePointer = true, signature: expected = null, rect = null } = options2;
       if (!el.isConnected || expected && signature(el) !== expected) throw Error("STALE_TARGET\uFF1A\u76EE\u6807\u5728\u6700\u540E\u68C0\u67E5\u524D\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
       if (!visible(el)) throw Error("TARGET_HIDDEN\uFF1A\u76EE\u6807\u5DF2\u9690\u85CF\uFF0C\u8BF7\u91CD\u65B0\u89C2\u5BDF\u3002");
       if (states(el).disabled || el.closest("[inert]")) throw Error("TARGET_DISABLED\uFF1A\u76EE\u6807\u4E0D\u53EF\u64CD\u4F5C\u3002");
@@ -632,8 +671,10 @@
       if (a.action === "wait_ready") return waitForReady(a);
       if (a.action === "modal_state") return modalState();
       if (a.action === "snapshot" || a.action === "find") {
-        if (a.settleObservation) await settleObservation(a.settleObservation);
-        return snapshot(a);
+        const settle = a.settleObservation && await settleObservation(a.settleObservation);
+        const result = snapshot(settle && a.compact && a.maxText === void 0 ? { ...a, maxText: 1600 } : a);
+        if (settle) result.settle = settle;
+        return result;
       }
       if (a.action === "check_state") return localCondition(a.condition);
       if (a.action === "select_text") {
@@ -732,6 +773,7 @@
         if (states(el2).disabled || el2.closest("[inert]")) throw Error("TARGET_DISABLED\uFF1A\u76EE\u6807\u4E0D\u53EF\u64CD\u4F5C\u3002");
         if (record.action !== "press" && occluded(el2)) throw Error("TARGET_OCCLUDED\uFF1A\u76EE\u6807\u88AB\u906E\u6321\uFF0C\u771F\u5B9E\u64CD\u4F5C\u65E0\u6CD5\u5230\u8FBE\u3002");
         if (["fill", "type", "insert_text", "clear", "press"].includes(record.action) && !focused(el2)) throw Error("TARGET_NOT_FOCUSED\uFF1A\u76EE\u6807\u6CA1\u6709\u83B7\u5F97\u7126\u70B9\uFF0C\u8F93\u5165\u53EF\u80FD\u9001\u5230\u522B\u5904\u3002");
+        if (record.action === "click") record.finishOutput = watchClickOutput(observationRoots(), relevantChange, visible);
         return { ok: true };
       }
       if (a.action === "native_release" || a.action === "native_finish") {
@@ -740,7 +782,7 @@
         nativeOperations.delete(a.operationId);
         document.documentElement.removeAttribute(record.attribute);
         record.el?.removeAttribute(record.attribute);
-        if (a.action === "native_release") return { ok: true };
+        if (a.action === "native_release") return { ok: true, outputChanged: record.finishOutput?.() };
         const { el: el2, before: before2, action, insertion } = record, targetReplaced = !!el2 && !el2.isConnected;
         const replacements = targetReplaced ? walk().nodes.filter((n) => visible(n) && signature(n) === record.signature) : [];
         const current = el2?.isConnected ? el2 : replacements.length === 1 ? replacements[0] : null, after2 = current ? describe(current) : null;
@@ -786,12 +828,17 @@
       if (needsFocus) el.focus({ preventScroll: true });
       await verifyEffect(el, a, { requireFocus: needsFocus, requirePointer: a.action !== "press", signature: targetSignature, rect: preparedRect });
       assertModalState(a.expectedModalState);
-      let domEdit;
+      let domEdit, outputChanged;
       if (a.action === "click") {
         el.focus();
         assertModalState(a.expectedModalState);
-        markMutated();
-        el.click();
+        const finishOutput = watchClickOutput(observationRoots(), relevantChange, visible);
+        try {
+          markMutated();
+          el.click();
+        } finally {
+          outputChanged = finishOutput();
+        }
       } else if (a.domInput && ["fill", "type", "insert_text", "clear"].includes(a.action)) domEdit = editInFirefox(el, a, before);
       else if (a.action === "fill") edit(el, a.text || "", a.expectedModalState);
       else if (a.action === "press") pressInFirefox(el, a.key);
@@ -832,7 +879,7 @@
       const after = el.isConnected ? describe(el) : null;
       const verified = domEdit ? !!after && readValue(el) === domEdit.expected : a.action === "fill" ? !!after && (el.isContentEditable ? el.textContent : el.value) === (a.text || "") : a.action === "check" ? el.checked === (a.checked ?? true) : a.action === "select" ? [...el.selectedOptions].some((o) => o.value === a.text || o.label === a.text) : null;
       const mismatch = a.domInput ? "\u64CD\u4F5C\u672A\u8FBE\u5230\u9884\u671F\uFF0C\u8BF7\u91CD\u8BFB snapshot \u6838\u5BF9\u5F53\u524D\u503C\uFF0C\u518D\u51B3\u5B9A\u540E\u7EED\u52A8\u4F5C\u3002" : "\u586B\u5199\u672A\u8FBE\u5230\u9884\u671F\uFF0C\u8BF7\u91CD\u8BFB snapshot\uFF1B\u5BCC\u6587\u672C\u5EFA\u8BAE clear + insert_text\uFF0C\u6216 clipboard_write \u540E Control+V\u3002";
-      return { ok: true, action: a.action, ...a.domInput && { inputSource: "dom" }, outcome: verified === true ? "state_verified" : "dispatched", stateChangeVerified: verified, writeVerification: a.action === "fill" || domEdit ? { expectedCharacters: count(domEdit?.expected ?? (a.text || "")), actualCharacters: after ? count(domEdit ? readValue(el) : measured(el)) : null, matched: verified, targetReplaced: !after } : void 0, verificationFailure: verified === false ? { code: after ? "WRITE_MISMATCH" : "TARGET_REPLACED_DURING_INPUT", reason: after ? "\u5F53\u524D\u5B57\u6BB5\u503C\u672A\u8FBE\u5230\u9884\u671F\uFF0C\u9875\u9762\u53EF\u80FD\u62D2\u7EDD\u6216\u6539\u5199\u4E86\u586B\u5199\u5185\u5BB9\u3002" : "\u586B\u5199\u8FC7\u7A0B\u4E2D\u76EE\u6807\u8282\u70B9\u88AB\u66FF\u6362\uFF0C\u539F\u5F15\u7528\u5DF2\u5931\u6548\u3002" } : void 0, target: { ref: before.ref, role: before.role, name: before.name, context: before.context }, before, after, businessOutcome: "unverified", next: verified === false ? mismatch : "\u6839\u636E observation \u4E2D\u7684\u9875\u9762\u72B6\u6001\u786E\u8BA4\u7ED3\u679C\uFF1B\u5F02\u6B65\u4FDD\u5B58\u672A\u5B8C\u6210\u65F6\u4F7F\u7528 wait \u6216 snapshot\uFF0C\u4E0D\u8981\u56E0\u6CA1\u6709\u62A5\u9519\u5C31\u5BA3\u79F0\u6210\u529F\u3002" };
+      return { ok: true, action: a.action, ...outputChanged && { outputChanged }, ...a.domInput && { inputSource: "dom" }, outcome: verified === true ? "state_verified" : "dispatched", stateChangeVerified: verified, writeVerification: a.action === "fill" || domEdit ? { expectedCharacters: count(domEdit?.expected ?? (a.text || "")), actualCharacters: after ? count(domEdit ? readValue(el) : measured(el)) : null, matched: verified, targetReplaced: !after } : void 0, verificationFailure: verified === false ? { code: after ? "WRITE_MISMATCH" : "TARGET_REPLACED_DURING_INPUT", reason: after ? "\u5F53\u524D\u5B57\u6BB5\u503C\u672A\u8FBE\u5230\u9884\u671F\uFF0C\u9875\u9762\u53EF\u80FD\u62D2\u7EDD\u6216\u6539\u5199\u4E86\u586B\u5199\u5185\u5BB9\u3002" : "\u586B\u5199\u8FC7\u7A0B\u4E2D\u76EE\u6807\u8282\u70B9\u88AB\u66FF\u6362\uFF0C\u539F\u5F15\u7528\u5DF2\u5931\u6548\u3002" } : void 0, target: { ref: before.ref, role: before.role, name: before.name, context: before.context }, before, after, businessOutcome: "unverified", next: verified === false ? mismatch : "\u6839\u636E observation \u4E2D\u7684\u9875\u9762\u72B6\u6001\u786E\u8BA4\u7ED3\u679C\uFF1B\u5F02\u6B65\u4FDD\u5B58\u672A\u5B8C\u6210\u65F6\u4F7F\u7528 wait \u6216 snapshot\uFF0C\u4E0D\u8981\u56E0\u6CA1\u6709\u62A5\u9519\u5C31\u5BA3\u79F0\u6210\u529F\u3002" };
     }
     function snapshot(a = {}) {
       observations++;
@@ -911,3 +958,28 @@
     globalThis.__EMAO_PAGE_TOOLS__ = { run, mutated: () => mutated, notifyVisual, selectionTarget: (el, text) => textRange(el, text).container, ordinaryBackgroundClick, backgroundClickReason, scanStats: () => ({ treeWalks, reusedWalks, observations }), hit: (x, y) => document.elementsFromPoint(x, y).find((el) => !insideOverlay(el)) };
   })();
 })();
+/*!
+ * Portions adapted from MiniMax Code and browser-use. See docs/browser-feedback.md.
+ * MIT License
+ *
+ * Copyright (c) 2026 MiniMax Code
+ * Copyright (c) 2024 Gregor Zunic
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */

@@ -33,6 +33,23 @@ test('a form sequence fills, waits for a dynamic unique option, pins its ref and
   assert.equal(result.observation, observation);
 });
 
+test('a final snapshot consumes just the preceding deferred click on the pinned revision', async () => {
+  const calls = [];
+  const reply = await runBatch(batch([{ action: 'click', ref: 'save' }, { action: 'snapshot' }]), async (step, _, flags) => {
+    calls.push({ step, flags });
+    if (step.action === 'click') return { pageId: page.pageId, revision: 3, dispatched: true, outputChanged: true };
+    return { pageId: page.pageId, revision: 3, controls: [], settle: { pending: true, reason: 'busy' } };
+  }, undefined, options);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].flags.deferFeedback, true);
+  assert.deepEqual(calls[1].step.settleObservation, { timeout: 360, outputChanged: true });
+  assert.equal(calls[1].step.revision, 3);
+  assert.equal(reply.completed[0].dispatched, true);
+  assert.equal(reply.observation.settle.pending, true);
+  assert.match(reply.next, /禁止重放/);
+  assert.ok(!JSON.stringify(reply).includes('outputChanged'));
+});
+
 test('a failed wait, stale ref, ambiguous name or confirmation stops the remaining sequence', async () => {
   for (const failure of ['timeout', 'STALE_REF', 'AMBIGUOUS_TARGET', 'confirmation']) {
     const calls = [];

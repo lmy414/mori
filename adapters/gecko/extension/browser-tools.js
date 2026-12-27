@@ -140,7 +140,8 @@ globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction,
     // single observation, while non-deferred actions wait for actual DOM quiet.
     if(batchFeedback?.defer===true)return result;
     try{
-      const settleObservation=['click','press'].includes(a.action)?{timeout:batchFeedback?.sequence?360:180}:undefined;
+      const settleObservation=['click','press'].includes(a.action)?{timeout:batchFeedback?.sequence?360:180,outputChanged:result.outputChanged}:undefined;
+      delete result.outputChanged;
       return {...result,observation:await observe(p,{...a,settleObservation},signal,scope)};
     }
     catch(error){return {...result,observation:null,observationError:error.message,next:'动作已派发，但后续页面读取失败。请重新 list_pages/snapshot 确认结果，不要直接重复此动作。'};

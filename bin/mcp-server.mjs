@@ -100,7 +100,7 @@ const inputSchema = z.strictObject({
   taskId: string('task ID'), keepPageIds: z.array(z.string()).optional().describe('pages to keep'), waiting: flag('waiting for user'), paused: flag('pause task'),
   operationId: string('idempotent run ID'), observationId: string('bound observation'), baseline: string('"last", "none" or observationId'),
   viewport: flag('only controls inside the viewport'), within: targetSchema.optional().describe('container scope'),
-  observation: flag('include observation in result'),
+  observation: flag('run: true to read the page once after completion. result: false to skip the read.'),
   plan: planSchema.optional().describe('version 1 plan for run'),
 });
 
@@ -128,7 +128,7 @@ export async function runMcpServer() {
 
   server.registerTool('emao_browser', {
     title: 'Mori',
-    description: '操作已连接的浏览器。用户已明确给出当前页的控件名称时，直接用精确 name 或 role+name 操作，扩展会核验目标唯一。单步用 click、fill 等，同页已知多步优先一次 sequence，operations 按顺序列出动作，可在末尾加 snapshot。先看返回的 observation、alerts 和回执，信息足够就答复。单浏览器或已绑定时省略 browserId，单页或已有任务页时省略 pageId，无需先 status、browsers、list_pages。多页且没有任务页时先 list_pages 选定 pageId，不能猜测。目标未知先 observe，当前观察的 ref 可直接操作。open 和 navigate 默认附观察。复杂条件用 run，传 operationId 和 plan {version:1,steps:[...]}，result 只读回执。跨页用 batch。遇到 STALE_REF 或 STALE_TARGET 重新观察并核实，禁止重放已执行动作。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
+    description: '操作已连接的浏览器。用户已明确给出当前页的控件名称时，直接用精确 name 或 role+name 操作，扩展会核验目标唯一。单步用 click、fill 等，同页已知多步优先一次 sequence，operations 按顺序列出动作，可在末尾加 snapshot。动作已附带页面反馈，优先从 observation.text、alerts 和回执读结果，足够就答复。settle.pending 时仅复查，禁止重复执行。单浏览器或已绑定时省略 browserId，单页或已有任务页时省略 pageId，无需先 status、browsers、list_pages。多页且没有任务页时先 list_pages 选定 pageId，不能猜测。目标未知先 observe，当前观察的 ref 可直接操作。open 和 navigate 默认附观察。复杂条件用 run，传 operationId 和 plan {version:1,steps:[...]}，run 需要页面结果时传 observation:true，result 只读回执。跨页用 batch。遇到 STALE_REF 或 STALE_TARGET 重新观察并核实，禁止重放已执行动作。花费确认须先征得用户同意，以相同 click 参数和 confirmId 单次重调。已知花费坐标点击须 spend:true。',
     inputSchema,
   }, async ({ action, browserId, ...params }, extra) => {
     const sessionId = sessionIdFor(extra);

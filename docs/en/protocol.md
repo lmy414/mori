@@ -41,6 +41,8 @@ Tasks are scoped by `browserId`, `sessionId` and `taskId`. An omitted `taskId` d
 
 Chromium advertises batch feedback optimization as `state.features.batchFeedback: 1`. The broker adds `batchFeedback: {defer: true|false}` to the WebSocket request envelope only for supporting extensions. This is an internal broker/extension field, outside the MCP and CLI action parameters. Every step retains the existing targeting, confirmation and serial queue. The batch returns the latest observation in `observation`, with the final step receipt in `result` and no duplicate observation. Older versions retain their existing feedback behavior.
 
+A post-action observation may include `settle`. When `pending` is true, verify the page independently of the action receipt. See [action feedback](browser-feedback.md).
+
 ### Browser Registration (`hello`)
 
 The extension sends `hello` within five seconds of connecting. The broker replies with `ready` on registration. Setting `preheat: true` requests a connection to the default agent. The extension can send a separate `preheat` frame when the default changes. This is a shortened registration example.

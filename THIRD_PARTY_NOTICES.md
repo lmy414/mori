@@ -10,6 +10,10 @@ Mori imports the official web distribution from [tone.css](https://tonenote.chen
 
 The sidebar, settings and legacy panel use Tone component styles, motion, notifications, focus management and keyboard behaviors. Mori implements the conversation, agent controls and workspace logic. The picker and automation overlay use a subset of the theme tokens in closed shadow roots.
 
+### Browser feedback
+
+The [action feedback source notes](docs/en/browser-feedback.md) identify the adapted portions of [MiniMax Code](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/LICENSE) (MIT, Copyright (c) 2026 MiniMax Code) and [browser-use](https://github.com/browser-use/browser-use/blob/f109c3840bbbc707277928d5ffc0b3d3626f261b/LICENSE) (MIT, Copyright (c) 2024 Gregor Zunic). Their permission and warranty notices are retained in [dom-quiet.js](adapters/shared/dom-quiet.js) and in each extension's bundled page tools.
+
 ### Other runtime libraries
 
 - `@agentclientprotocol/sdk`: Agent Client Protocol client and proxy (Apache-2.0).
