@@ -69,6 +69,10 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 
 ## Default tools
 
+The first observation includes the [Browser Programs guide](browser-guidance.md) when space permits. Return both `programGuide` and `observation` to the model. In Pi codemode return the entire `structuredContent`. Call `observe({guide:true})` alone if the guide is missing, truncated or lost from context. This request never touches a page. Starting with `execute` leaves only the tool descriptions and existing context for the first decision.
+
+The sidebar relies on the ACP adapter forwarding session MCP settings. `pi-acp 0.0.36` supports chat but drops those settings. A separate Pi MCP configuration owns its own tasks. Use a session-aware adapter for shared control. A page preview supplies untrusted data only.
+
 The external MCP server and the server injected into the sidebar share a tool contract. Use `observe` to open the requested HTTP(S) address or inspect the current task page. It returns controls, refs, visible status and select choices. When multiple browsers are connected with no binding, choose a returned `browserId`. Omit `taskId` unless the caller provided it.
 
 ```json

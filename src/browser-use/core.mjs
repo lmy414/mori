@@ -73,9 +73,9 @@ export function bindBrowserPage({ tabId, transport, authorize, beforePointerActi
         const next = await sample();
         if (JSON.stringify(result.feedback) !== JSON.stringify(next.feedback)) lastChange = Date.now();
         result = next;
-        if (!result.feedback.busy && Date.now() - lastChange >= 280) break;
+        if (!result.feedback.busy && Date.now() - lastChange >= 280) return { ...result.feedback, settled: true };
       }
-      return result.feedback;
+      return { ...result.feedback, settled: false };
     },
     dispose() {
       if (lifetime.signal.aborted) return;

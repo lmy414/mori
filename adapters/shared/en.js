@@ -755,6 +755,7 @@ export default {
   "准备失败": "Could not prepare message",
   "取消失败：": "Could not cancel: ",
   "Agent 未确认所选值，已显示当前配置。": "The agent did not confirm the selected value. Showing current settings.",
+  "pi-acp 0.0.36 不转交本会话的浏览器工具。使用 Pi 独立配置的 MCP 时，任务页归属另一会话。": "pi-acp 0.0.36 does not forward this session’s browser tools. Pages opened by Pi’s own MCP configuration belong to a separate session.",
   "新模型已生效，思考等级已随模型更新。": "Model changed. Reasoning effort updated for the new model.",
   "更新配置失败：": "Could not update settings: ",
   "任务操作失败：{0}": "Task action failed: {0}",

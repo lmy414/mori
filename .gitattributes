@@ -1,6 +1,7 @@
 # Preserve upstream distribution bytes and recorded hashes on Windows.
 adapters/shared/tone/* -text linguist-vendored
 vendor/quickjs-LICENSE.txt -text linguist-vendored
+lib/browser-use/guide.md text eol=lf
 adapters/chromium/extension/vendor/tone* -text linguist-vendored
 
 # Windows launchers must keep CRLF in the working tree, or cmd.exe misparses the blocks.

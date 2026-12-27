@@ -336,6 +336,7 @@ function adoptSession(result, meta, carry = false) {
     sessionId: result?.sessionId ?? meta.sessionId,
     agentId: state.agentId, cwd: state.cwd, draft: result.draft, alias: result.alias,
     title: result.title ?? meta.title ?? '',
+    browserMcpUnavailable: result.browserMcpUnavailable === true,
   };
   state.running = !!result?.running;
   state.configOptions = result?.configOptions ?? [];
@@ -580,9 +581,14 @@ async function send(queued = '', retry) {
     session.title ||= text.slice(0, 72);
     void workspace.save(picked.references, text.slice(0, 72));
     render();
+    const attachmentsForAgent = [...blocks, ...files].map(block => {
+      if (!block._meta?.preview) return block;
+      const { pageId, preview, ...meta } = block._meta;
+      return { ...block, _meta: meta };
+    });
     const result = await request('prompt', {
       sessionId: session.sessionId,
-      prompt: [{ type: 'text', text, ...(summaries.length ? { _meta: { attachments: summaries } } : {}) }, ...blocks, ...files],
+      prompt: [{ type: 'text', text, ...(summaries.length ? { _meta: { attachments: summaries } } : {}) }, ...attachmentsForAgent],
       browserId: context.state.browserId,
       pageIds: [...new Set([...blocks, ...picked.blocks].map(block => block._meta?.pageId).filter(Boolean))],
     });

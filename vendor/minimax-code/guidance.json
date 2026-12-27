@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/MiniMax-AI/minimax-code",
+  "commit": "83d6ef829e74471eef2ab0adfac9fad361c71967",
+  "sha256": {
+    "packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/SKILL.md": "9d23c9e54df573e069097a27c5b4bb3bc975ceaaacb10ee0a16536fa830f1706",
+    "packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/browser-details.md": "aaf207b5842dd22e751a6f3012877ab2b7a5d1ad763416490d5d5ef7af988b10",
+    "packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/browser-programs.md": "5e18dd58f9650c1733bfcdddb8e2f15f249bfa74bc5092b1e712423e1115a822",
+    "packages/local-runtime-v2/assets/agents/mavis/skills/control-in-app-browser/references/skill-short.md": "d5489db672ec4a6bd02fd9408dc3bb4f34fc73271f998dad36276fb1ddbb370f",
+    "packages/local-runtime-v2/src/service/browser-use/assets/browser-skill-asset.ts": "6b1b5da0f61784878ba5a750dbe1e9e544ad44edabad0f74f44cf97bc6fe55ec",
+    "packages/agent-tools/src/desktop/local-browser-short-description.ts": "f9dad0484142ead199b0f9c1ed8f0d57c93e23ad878b0e327196310af489e685",
+    "packages/agent-tools/src/desktop/local-browser-program.ts": "f29667bdfa0d764f3a196ffab511aff2789c30cabef6cb88701afe90120cc3a1"
+  },
+  "localSha256": {
+    "lib/browser-use/guide.md": "2d2709e378928cdd913af165a80ae41c593e7986ac5ba77335ca2685c082ee3f"
+  }
+}

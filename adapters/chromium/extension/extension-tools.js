@@ -1068,6 +1068,7 @@ var en_default = {
   "\u51C6\u5907\u5931\u8D25": "Could not prepare message",
   "\u53D6\u6D88\u5931\u8D25\uFF1A": "Could not cancel: ",
   "Agent \u672A\u786E\u8BA4\u6240\u9009\u503C\uFF0C\u5DF2\u663E\u793A\u5F53\u524D\u914D\u7F6E\u3002": "The agent did not confirm the selected value. Showing current settings.",
+  "pi-acp 0.0.36 \u4E0D\u8F6C\u4EA4\u672C\u4F1A\u8BDD\u7684\u6D4F\u89C8\u5668\u5DE5\u5177\u3002\u4F7F\u7528 Pi \u72EC\u7ACB\u914D\u7F6E\u7684 MCP \u65F6\uFF0C\u4EFB\u52A1\u9875\u5F52\u5C5E\u53E6\u4E00\u4F1A\u8BDD\u3002": "pi-acp 0.0.36 does not forward this session\u2019s browser tools. Pages opened by Pi\u2019s own MCP configuration belong to a separate session.",
   "\u65B0\u6A21\u578B\u5DF2\u751F\u6548\uFF0C\u601D\u8003\u7B49\u7EA7\u5DF2\u968F\u6A21\u578B\u66F4\u65B0\u3002": "Model changed. Reasoning effort updated for the new model.",
   "\u66F4\u65B0\u914D\u7F6E\u5931\u8D25\uFF1A": "Could not update settings: ",
   "\u4EFB\u52A1\u64CD\u4F5C\u5931\u8D25\uFF1A{0}": "Task action failed: {0}",

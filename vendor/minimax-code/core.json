@@ -5,8 +5,8 @@
     "@mavis/browser-core": "0.2.1"
   },
   "localSha256": {
-    "packages/browser-core/src/program/page-script.ts": "39a8e7ac5e478f9670873cedc5834dcf754049b7a80980c91085a8c995f3d8b8",
-    "packages/browser-core/src/program/ops.ts": "110b52ee521aa331a2755b8088c8340f8fde00d679d33c5517b010dbc2c74d3e",
+    "packages/browser-core/src/program/page-script.ts": "713a6a5bfc3558fa4b88d046c445f75a005f3b219ea83ec80ffae20c379fc67c",
+    "packages/browser-core/src/program/ops.ts": "fde6c1aadd363d608f9a57bf54d1003d80dd784912bb111f0ecfb070ef38bef6",
     "packages/browser-core/src/browser-query.ts": "bb370da285fbadc3542b433cb0a3280af0e87038a32d07c316cbece009716ca1",
     "packages/browser-core/src/browser-core.ts": "b399552ebc6077b84cf6b379e1af9b2c4eca4562ddab90ef705fb9b36c7fc9ce",
     "packages/browser-core/src/program/types.ts": "da67a4cb3e8603876df61c78052ca17e61491d08104e1fe329bd4369162368ea",

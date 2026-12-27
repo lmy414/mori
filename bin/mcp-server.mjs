@@ -8,6 +8,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { BATCH_STEP_ACTIONS, MAX_BATCH_STEPS } from '../lib/batch.mjs';
 import { browserRequest } from '../lib/client.mjs';
+import { browserInstructions } from '../lib/browser-use/guidance.mjs';
 import { registerBrowserUse } from '../lib/browser-use/mcp.mjs';
 import { applyStateDirectoryOption } from '../lib/paths.mjs';
 import metadata from '../package.json' with { type: 'json' };
@@ -111,7 +112,9 @@ export async function runMcpServer() {
     ? process.env.EMAO_AGENT_SESSION_ID.trim() : '';
   const defaultBrowserId = process.env.EMAO_BROWSER_DEFAULT_BROWSER || undefined;
   const bindings = new Map();
-  const server = new McpServer({ name: 'emao-browser-mcp-server', version: metadata.version });
+  const programs = process.env.MORI_BROWSER_TOOLS !== 'legacy';
+  const server = new McpServer({ name: 'emao-browser-mcp-server', version: metadata.version },
+    programs ? { instructions: browserInstructions } : undefined);
   server.server.onerror = error => console.error(error.message);
 
   // A single MCP process can serve several agent conversations. Bind and unbind
@@ -127,7 +130,7 @@ export async function runMcpServer() {
     return bindings.get(sessionId);
   }
 
-  if (process.env.MORI_BROWSER_TOOLS !== 'legacy') {
+  if (programs) {
     registerBrowserUse(server, { sessionIdFor, bindingFor, bindings });
     await server.connect(new StdioServerTransport());
     return;

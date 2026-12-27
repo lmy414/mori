@@ -52,6 +52,13 @@ async function executePlan(sessionId, params) {
   const report = { id: plan.id, pid: process.pid, mcpPid: session.transport.pid, nativeId: sessionId,
     conversationId: session.env.EMAO_AGENT_SESSION_ID, createdAt: session.createdAt, readyAt: session.readyAt, schema: session.schema, schemaWire: session.wire,
     start: now(), calls: [], results: [] };
+  if (process.env.MORI_FIXTURE_PROGRAMS) {
+    report.instructions = session.client.getInstructions();
+    report.shared = params.prompt.filter(b => b.annotations?.audience?.includes('assistant')).map(b => ({
+      routable: !!b._meta?.pageId || /"(?:pageId|browserId|ref)":/.test(b.text),
+      preview: b.text?.includes('"source":"shared-preview"') === true
+    }));
+  }
   let scope;
   async function call(args) {
     controller.signal.throwIfAborted();
@@ -65,8 +72,13 @@ async function executePlan(sessionId, params) {
       const result = await session.client.callTool(call, undefined, { signal: controller.signal, timeout: 90000 });
       record.isError = !!result.isError;
       record.bytes = Buffer.byteLength(JSON.stringify(result));
-      if (result.isError) throw Error(result.content[0].text);
       const value = result.structuredContent;
+      if (result.isError && !(process.env.MORI_FIXTURE_PROGRAMS && value?.ok === false)) throw Error(result.content[0].text);
+      if (process.env.MORI_FIXTURE_PROGRAMS) {
+        assert.equal(!!result.isError, value.ok === false);
+        assert.deepEqual(JSON.parse(result.content[0].text), value);
+        record.contentBytes = Buffer.byteLength(result.content[0].text);
+      }
       Object.assign(record, { status: value.status, completed: value.completed?.length, stop: value.stopped, pageId: value.pageId });
       return value;
     } catch (error) { record.error = error.message; throw error; }

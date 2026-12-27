@@ -69,6 +69,10 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 
 ## 默认工具
 
+首次观察会在容量允许时附上 [Browser Programs 指南](browser-guidance.md)。客户端应把 `programGuide` 和 `observation` 一起交给模型。Pi 的 codemode 脚本应返回完整的 `structuredContent`。指南缺失、被截断或上下文丢失时，单独调用 `observe({guide:true})`。此调用不访问网页。直接以 `execute` 开始时，首次决策只能依赖工具说明和已有上下文。
+
+侧栏要求 ACP 适配器转交会话的 MCP 配置。`pi-acp 0.0.36` 支持聊天，但不转交这些工具。Pi 自己配置的独立 MCP 有自己的任务归属。需要在同一会话接续操作时，请使用支持会话注入的适配器。分享预览只提供网页资料。
+
 外部 MCP 和侧栏注入的 MCP 服务使用同一份工具说明。先用 `observe` 打开用户指定的 HTTP 或 HTTPS 网址，读取当前任务页的控件、引用、可见状态和下拉选项。多个浏览器在线且尚未绑定时，从返回的列表中选择 `browserId`，不要猜测身份。只有调用方指定任务时才传 `taskId`。
 
 ```json

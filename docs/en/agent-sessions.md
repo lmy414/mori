@@ -4,6 +4,8 @@
 
 Use Mori’s Agent Client Protocol (ACP) proxy to continue a sidebar conversation in a local client. For access to signed-in tabs alone, [connect an MCP client](mcp.md). Both paths use the [local host and browser extension](installation.md).
 
+`pi-acp 0.0.36` can restore chat history but does not pass the session MCP configuration to Pi. A separately configured Pi MCP server cannot inherit sidebar task ownership. See the [client checks](browser-guidance.md).
+
 ## Continue the same conversation
 
 1. [Choose an agent](usage.md#shared-agent-conversations) and a working directory in the sidebar. Add a page with `@` and send a message to save the conversation in History.
@@ -45,7 +47,7 @@ The default state directory is `~/.emaostudio/browser`. Cached text is available
 | --- | --- |
 | `sessionId` | Conversation and default browser binding. Calls without recognizable session metadata share the MCP process fallback ID |
 | `taskId` | One task within a browser identity and session. Use different IDs for independent work |
-| `browserId` and `pageId` | A browser identity and an exact tab. After an extension restart, call `browsers` and `list_pages` again and use each result’s `id` |
+| `browserId` and `pageId` | A browser identity and an exact tab. After an extension restart, use `observe` to check the controlled page. Previews grant no control. Only compatibility mode uses `browsers` and `list_pages` |
 
 Run `snapshot` before acting on a restored page. A `batch` executes up to 20 steps and stops on failure or confirmation. Check the last observation before continuing. Retry only the approved click with its `confirmId`, then submit any remaining steps. See the [action reference](usage.md#action-reference) and [session routing rules](protocol.md#session-and-task-identifiers).
 

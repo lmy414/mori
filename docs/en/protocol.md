@@ -39,6 +39,10 @@ The default MCP tools `observe` and `execute` call `browser_use_observe` and `br
 
 `execute` returns `status`, `operationId`, `ops`, `writes` and available results. Status is `completed`, `stopped`, `confirmation_required` or `unknown`. The state directory holds a separate `browser-use/program-journal.json` with hashes, counts, times and status only. A restart loses the full result. A known operation ID cannot replay within the 15-minute retention window.
 
+MCP serves `observe({guide:true})` locally. It accepts no other parameters. Ordinary observations may include `programGuide`. A new binding reports `programState: "empty"` on observation and `initialProgramState: "empty"` on first execution. Changing bindings clears program state. A preview labeled `source: "shared-preview"` grants no control. For a `pi-acp 0.0.36` handshake the session response includes `browserMcpUnavailable: true` so the sidebar can explain the forwarding limitation.
+
+When `feedback.statusChange` is `updated`, `newStatusIndices` identifies new status text since action review. Check relevance to the actual goal. The other values (`unchanged`, `busy`, `unsettled`, `uncompared`) cannot establish a new result. See the [guide comparison](browser-guidance.md) for optional `warnings` and recovery. Verify an approved step separately with a read.
+
 ### Session and task identifiers
 
 The MCP server uses `EMAO_AGENT_SESSION_ID` first, then `_meta["ai.opencode/sessionID"]`, then a UUID generated at process startup. `bind` and `unbind` use this ID to manage the default browser. Conversations sharing one process without session metadata share a binding. An ACP session tied to one browser identity cannot switch identities by passing another `browserId`.

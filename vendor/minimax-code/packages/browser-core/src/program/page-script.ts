@@ -1100,7 +1100,7 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
 
   // Mori: bounded live regions and available select choices supplement the
   // compact interactive tree, which does not contain non-actionable results.
-  const feedback = () => {
+  const visibleStatus = () => {
     const status = [];
     for (const node of document.querySelectorAll('output,[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]')) {
       if (status.length >= 6) break;
@@ -1108,6 +1108,10 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
       const text = norm(textOf(node, true)).slice(0, 400);
       if (text && !status.includes(text)) status.push(text);
     }
+    return status;
+  };
+  const feedback = () => {
+    const status = visibleStatus();
     const choices = [];
     for (const node of document.querySelectorAll('select')) {
       if (choices.length >= 8) break;
@@ -1157,6 +1161,9 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
         const rect = rootRect(element);
         return {
           ok: true, sensitive, role, type,
+          // Compare like-for-like with the later top-level feedback sample.
+          ...(window === window.top && control.ownerDocument === document && request.chain.length
+            ? { priorStatus: visibleStatus() } : {}),
           name: sensitive ? '' : norm(nameOf(control, roleOf(control)) || control.title || '').slice(0, 300),
           submits: Boolean(form && (type === 'submit' || type === 'image')),
           formMethod: form ? (control.getAttribute('formmethod') || form.method).toLowerCase() : undefined,

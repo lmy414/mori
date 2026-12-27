@@ -14,6 +14,37 @@ import { createAgentSessions } from '../lib/agent-sessions.mjs';
 import { connectAgent } from '../lib/acp-agent.mjs';
 
 const prompt = text => [{ type: 'text', text }];
+
+test('flag only the ACP version known to ignore the session MCP configuration, including on load', async t => {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mori-adapter-'));
+  t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
+  const config = { agentId: 'test', browserId: 'chromium:test', cwd: stateDir };
+  let info = { name: 'pi-acp', version: '0.0.36' };
+  const bindings = [];
+  const open = async ({ mcpServers }) => {
+    assert.equal(mcpServers.length, 1);
+    const env = Object.fromEntries(mcpServers[0].env.map(({ name, value }) => [name, value]));
+    assert.equal(env.EMAO_BROWSER_DEFAULT_BROWSER, config.browserId);
+    bindings.push(env.EMAO_AGENT_SESSION_ID);
+    return { sessionId: 'session-' + bindings.length };
+  };
+  const service = createAgentSessions({ stateDir, emit() {}, registry: async () => [{ id: 'test' }],
+    connect: async () => ({ info, capabilities: { loadSession: true }, newSession: open, loadSession: open, async close() {} }) });
+  t.after(() => service.close());
+  const a = await service.request('new', config);
+  assert.equal(a.browserMcpUnavailable, true);
+  info = { name: 'other', version: '0.0.36' };
+  const b = await service.request('new', config);
+  assert.equal(b.browserMcpUnavailable, undefined);
+  await service.forgetBrowser(config.browserId);
+  info = { name: 'pi-acp', version: '0.0.36' };
+  assert.equal((await service.request('join', { ...config, sessionId: a.sessionId })).browserMcpUnavailable, true);
+  info = { name: 'pi-acp', version: 'different' };
+  assert.equal((await service.request('join', { ...config, sessionId: b.sessionId })).browserMcpUnavailable, undefined);
+  assert.notEqual(a.sessionId, b.sessionId);
+  assert.deepEqual(bindings, [a.sessionId, b.sessionId, a.sessionId, b.sessionId]);
+});
+
 test('preheat, discovery and first conversation share one handshake but separate conversations never share MCP bindings', async t => {
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-preheat-'));
   let starts = 0;

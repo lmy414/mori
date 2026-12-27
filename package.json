@@ -37,6 +37,7 @@
     "vendor/minimax-code/NOTICE",
     "vendor/minimax-code/THIRD_PARTY_NOTICES.md",
     "vendor/minimax-code/programs.json",
+    "vendor/minimax-code/guidance.json",
     "vendor/minimax-code/core.json",
     "vendor/minimax-code/transport.json",
     "vendor/minimax-code/packages/local-runtime-v2/THIRD_PARTY_NOTICES.md",
@@ -88,6 +89,7 @@
     "test:browser-core-edge": "node tests/browser-core-edge.mjs",
     "test:browser-use-entries": "node tests/browser-use-entries.mjs",
     "test:browser-use-dynamic": "node tests/browser-use-dynamic.mjs",
+    "test:browser-use-guidance": "node tests/browser-use-guidance.mjs",
     "test:startup": "node tests/startup.mjs",
     "test:opencode": "node tests/opencode.mjs",
     "package": "node scripts/package.mjs"

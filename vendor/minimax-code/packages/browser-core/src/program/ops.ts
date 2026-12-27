@@ -944,6 +944,8 @@ export class BrowserProgramOps {
       value: {
         rows: page.rows ?? [],
         totalRows: page.totalRows ?? 0,
+        // Mori reports cut cells separately from pages the guest fetches automatically.
+        ...(Array.isArray(page.truncatedCells) && page.truncatedCells.length ? { truncated: true } : {}),
         ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
       },
     };

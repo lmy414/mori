@@ -30,7 +30,7 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mori B
 <input type="hidden" id="opaque" value="private-fixture-42">
 <label>Billing<input autocomplete="cc-number" value="private-fixture-42"></label>
 <button id="late" onmouseenter="this.textContent='Purchase'" onclick="window.wrong++">Preview</button>
-<button id="purchase" onclick="window.reviewed++">Purchase</button></main>
+<button id="purchase" onclick="window.reviewed++; this.nextElementSibling.textContent='Local review recorded'">Purchase</button><output></output></main>
 <script>
   window.wrong = 0; window.reviewed = 0;
   window.events = [];
@@ -183,6 +183,10 @@ for (const entry of ['stdio', 'sidebar']) {
       await prompt('decline-purchase', 'deny');
       await prompt('changed-purchase', 'changed');
       await prompt('allow-purchase', 'allow');
+      const afterApproval = await call('observe', { operationId: 'allow-purchase' });
+      assert.equal(afterApproval.receipt.status, 'completed');
+      assert.equal(afterApproval.receipt.completedCount, 2);
+      assert.ok(afterApproval.observation.feedback.status.includes('Local review recorded'));
       assert.equal(await tab.evaluate('window.reviewed'), 1);
       console.log('PASS trusted extension confirmation, decline, changed target, single operation and no prefix replay');
     }
@@ -230,6 +234,8 @@ for (const entry of ['stdio', 'sidebar']) {
       assert.equal(pauseResult.isError, true);
       const owned = (await h.request({ action: 'list_pages' })).pages.find(p => p.id === observed.pageId);
       await h.request({ action: 'task_pause', sessionId: owned.task.sessionId, paused: false });
+      const guide = await call('observe', { guide: true });
+      assert.ok(guide.programGuide && !guide.pageId && !guide.receipt);
       const tooSoon = await peer.client.callTool({ name: 'execute', arguments: { operationId: 'before-review', code } });
       assert.equal(tooSoon.isError, true);
       const refreshed = await call('observe', { pageId: observed.pageId });
@@ -279,6 +285,7 @@ for (const entry of ['stdio', 'sidebar']) {
       assert.deepEqual(await call('execute', uncertain), lost);
       const missing = await call('observe', { operationId: 'no-such-receipt' });
       assert.equal(missing.receipt.status, 'not_found');
+      assert.equal((await call('observe', { guide: true })).programGuide, guide.programGuide);
       const retry = await call('execute', { ...uncertain, operationId: 'blind-repeat' });
       assert.equal(retry.code, 'OUTCOME_UNKNOWN');
       const receipt = await call('observe', { operationId: uncertain.operationId });
