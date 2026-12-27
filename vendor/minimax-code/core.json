@@ -5,10 +5,12 @@
     "@mavis/browser-core": "0.2.1"
   },
   "localSha256": {
-    "packages/browser-core/src/program/page-script.ts": "16cfbb89793422a247e12f87da10b0b1c7297ab6d30636339c41c5c5a0faa6fb",
-    "packages/browser-core/src/program/ops.ts": "92660e499dfb0ab5b08600cc1aa05f3a9eb854cc219b6b6f508c0dd29f06d649",
+    "packages/browser-core/src/program/page-script.ts": "39a8e7ac5e478f9670873cedc5834dcf754049b7a80980c91085a8c995f3d8b8",
+    "packages/browser-core/src/program/ops.ts": "110b52ee521aa331a2755b8088c8340f8fde00d679d33c5517b010dbc2c74d3e",
     "packages/browser-core/src/browser-query.ts": "bb370da285fbadc3542b433cb0a3280af0e87038a32d07c316cbece009716ca1",
     "packages/browser-core/src/browser-core.ts": "b399552ebc6077b84cf6b379e1af9b2c4eca4562ddab90ef705fb9b36c7fc9ce",
+    "packages/browser-core/src/program/types.ts": "da67a4cb3e8603876df61c78052ca17e61491d08104e1fe329bd4369162368ea",
+    "packages/browser-core/src/browser-extended-actions.ts": "33958822caa8879ef439af84be99852afb1c63fd7e3dbd7b47cc8f2a0a2aa740",
     "packages/browser-core/src/browser-form-state.ts": "af5481ea96f2ac0c633951dfc77b3309ecab12c2ecec8a0c87032f431201915d"
   },
   "sha256": {

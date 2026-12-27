@@ -125,7 +125,7 @@ export class BrowserProgramOps {
 
   /** Runs one op inside the session gate; the result follows the Browser Core result shape. */
   async run(op: ProgramOp): Promise<Record<string, unknown>> {
-    let recheck: (() => Promise<void>) | undefined;
+    let recheck: ((node?: ProgramPinnedNode) => Promise<void>) | undefined;
     // Resolve approval facts from the actual control. Guest labels and page text
     // cannot confer permissions. Check again if presentation yielded to the page.
     if (
@@ -144,8 +144,8 @@ export class BrowserProgramOps {
         value.sensitive, value.name, value.href, value.role, value.type,
         value.submits, value.formMethod, value.formAction,
       ]);
-      recheck = async () => {
-        const fresh = await pinLocatorNode(this.state, target);
+      recheck = async (node) => {
+        const fresh = node ?? await pinLocatorNode(this.state, target);
         if (fresh?.backendNodeId !== pinned.backendNodeId || fresh.sessionId !== pinned.sessionId) {
           throw new BrowserProgramError('STALE_ELEMENT_REF', 'The control changed during review.');
         }
@@ -193,7 +193,7 @@ export class BrowserProgramOps {
       case 'press':
         return this.press(op.target, op.key, this.actionTimeout(op));
       case 'selectOption':
-        return this.selectOption(op.target, op.values, this.actionTimeout(op));
+        return this.selectOption(op.target, op.values, this.actionTimeout(op), op.byLabel, recheck);
       case 'read':
         return this.read(op.target, op.what, this.actionTimeout(op));
       case 'readAll':
@@ -792,20 +792,43 @@ export class BrowserProgramOps {
     target: ProgramLocator,
     values: readonly string[],
     timeoutMs: number,
+    byLabel = false,
+    recheck?: (node: ProgramPinnedNode) => Promise<void>,
   ): Promise<Record<string, unknown>> {
     const startedAt = Date.now();
+    const deadline = startedAt + timeoutMs;
     await ensureMainFrameKnown(this.state);
+    // Only retry the read-only resolution of a missing option. An ambiguity,
+    // replacement or attempted mutation ends this wait immediately.
+    let pinned: ProgramPinnedNode | undefined;
+    for (;;) {
+      const preview = await retryUntilOk(
+        this.state, target, { kind: 'selectReady', values, byLabel },
+        Math.max(0, deadline - Date.now()), SELECT_MUTATION_FUNCTION,
+      );
+      const current = await pinLocatorNode(this.state, target);
+      if (!current || (pinned && (current.backendNodeId !== pinned.backendNodeId || current.sessionId !== pinned.sessionId))) {
+        throw new BrowserProgramError('STALE_ELEMENT_REF', 'The select changed while loading options.');
+      }
+      pinned = current;
+      const mutation = preview.mutation as SelectMutationState | undefined;
+      const refused = selectMutationFailure(mutation, values, startedAt, undefined);
+      if (!refused) break;
+      if (refused.code !== 'SELECT_OPTION_NOT_FOUND' || mutation?.ambiguousValues?.length || Date.now() >= deadline) return refused;
+      await delay(Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())), this.state.commandSignal);
+    }
+    // Compare the exact node and frame used for the mutation with the original
+    // review. A fresh locator resolution could point at a different control.
+    await recheck?.(pinned);
     // A select whose change handler loads another URL (sort or page-size
     // pickers) navigates right after the selection: report it like a click.
     const watch = watchMainFrameNavigation(this.state);
     try {
-      const answer = await retryUntilOk(
-        this.state,
-        target,
-        { kind: 'select', values },
-        timeoutMs,
-        SELECT_MUTATION_FUNCTION,
+      const answer = await callAtBackendNode(
+        this.state, pinned.backendNodeId, { kind: 'select', chain: [], values, byLabel },
+        { sessionId: pinned.sessionId, selectMutation: SELECT_MUTATION_FUNCTION },
       );
+      if (!answer.ok) throw notActionable(describeProgramLocator(target), 'unstable', 0);
       const mutation = answer.mutation as SelectMutationState | undefined;
       const refused = selectMutationFailure(mutation, values, startedAt, undefined);
       if (refused) return refused;

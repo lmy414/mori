@@ -114,10 +114,15 @@ async function executePlan(sessionId, params) {
   } catch (error) { report.error = error.message; }
   finally {
     report.end = now();
+    // Generate this after the request. Neither the user's prompt nor an old
+    // response can satisfy the sidebar's rendered-answer assertion.
+    if (process.env.MORI_FIXTURE_PROGRAMS && !report.error) report.replyId = randomUUID();
     await fs.mkdir(path.join(session.env.EMAO_BROWSER_STATE_DIR, 'fixture-results'), { recursive: true });
     await fs.writeFile(path.join(session.env.EMAO_BROWSER_STATE_DIR, 'fixture-results', `${plan.id}.json`), JSON.stringify(report));
     session.controller = undefined;
-    send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: report.error ? `Fixture stopped: ${report.error}` : 'Fixture finished.' } } } });
+    const text = report.error ? `Fixture stopped: ${report.error}`
+      : report.replyId ? `Fixture finished. **${report.replyId}**` : 'Fixture finished.';
+    send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
   }
   return { stopReason: controller.signal.aborted ? 'cancelled' : 'end_turn' };
 }

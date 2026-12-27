@@ -27,6 +27,21 @@ export function browserUseCalls(h, entry, sidebar, peer) {
       if (conversationId) assert.equal(report.conversationId, conversationId);
       conversationId = report.conversationId;
       if (report.error) throw Error(report.error);
+      assert.ok(report.replyId);
+      // Idle and the ACP reply can both precede the next animation frame.
+      // Verify actual Markdown content in the newest agent message.
+      const displayed = await until(() => sidebar.evaluate(`(async () => {
+        if (document.hidden) return null;
+        await new Promise(requestAnimationFrame);
+        const last = [...document.querySelectorAll('#messages .tx-agent')].at(-1);
+        const answer = last?.querySelector('strong');
+        if (!answer || !answer.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+        const rect = answer.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight ||
+            rect.right <= 0 || rect.left >= innerWidth) return null;
+        return answer.innerText === ${JSON.stringify(report.replyId)} ? answer.innerText : null;
+      })()`), 'visible agent reply in the native sidebar', 5000);
+      assert.equal(displayed, report.replyId);
       result = report.results[0];
     } else {
       tools = (await peer.client.listTools()).tools;

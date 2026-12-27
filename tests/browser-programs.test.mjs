@@ -46,6 +46,22 @@ test('executes guest branches and page calls in order and revives a locator in a
   assert.deepEqual((await run('return state', { sessionId: 'other' })).programmatic.data.value, {});
 });
 
+test('explicit visible labels survive the guest boundary without changing value-based selects', async t => {
+  const run = fixture(t);
+  const selects = [];
+  const result = await run(`
+    const field = (await browser.page()).getByLabel("Option");
+    await field.selectOption({label:"A"});
+    await field.selectOption("A");
+  `, { runOp: async op => {
+    if (op.op === 'tabs') return success({ currentTabId: 9 });
+    selects.push(op);
+    return success({});
+  } });
+  assert.equal(result.programmatic.data.ok, true);
+  assert.deepEqual(selects.map(op => [op.values, op.byLabel]), [[['A'], true], [['A'], undefined]]);
+});
+
 test('does not grant the guest host APIs, other tools or a default browser connection', async t => {
   const run = fixture(t);
   const globals = await run(`return [typeof require, typeof process, typeof fetch, typeof WebSocket,

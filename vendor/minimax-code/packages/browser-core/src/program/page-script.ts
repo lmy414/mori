@@ -1234,11 +1234,14 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
         if (hit && composedContains(owner, hit)) return { ok: true };
         return { reason: 'covered', coveredBy: hit ? brief(hit) : undefined };
       }
+      case 'selectReady':
       case 'select': {
-        const state = await probe(element, { enabled: true });
+        const preview = request.kind === 'selectReady';
+        const state = await probe(element, { enabled: true, pointer: true });
         if (!state.ok) return state;
-        element.focus();
-        return { ok: true, mutation: selectMutation.call(element, request.values) };
+        if (!preview) element.focus();
+        if (!element.isConnected) return { reason: 'unstable' };
+        return { ok: true, mutation: selectMutation.call(element, request.values, request.byLabel ? 'label' : 'value', preview) };
       }
       default:
         return { error: 'invalid', message: 'Unknown page request ' + String(request.kind) };

@@ -439,7 +439,13 @@ export const BROWSER_PROGRAM_GUEST_SETUP = String.raw`
     type(value, options) { return this._write({ op: 'type', value: String(value) }, options); }
     pressSequentially(value, options) { return this.type(value, options); }
     press(key, options) { return this._write({ op: 'press', key: String(key) }, options); }
-    selectOption(value, options) { return this._write({ op: 'selectOption', values: optionValues(value) }, options); }
+    selectOption(value, options) {
+      // Preserve explicit label matching across the worker boundary.
+      const entries = Array.isArray(value) ? value : [value];
+      const labels = entries.filter(entry => entry && typeof entry === 'object' && entry.label !== undefined && entry.value === undefined);
+      if (labels.length && labels.length !== entries.length) throw new TypeError('Select by labels or values separately.');
+      return this._write({ op: 'selectOption', values: optionValues(value), ...(labels.length ? { byLabel: true } : {}) }, options);
+    }
 
     textContent(options) { return this._read('text', options); }
     innerText(options) { return this._read('innerText', options); }

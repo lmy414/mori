@@ -5,7 +5,7 @@ import { connectMcp } from './mcp-client.mjs';
 import { browserUseCalls } from './browser-use-harness.mjs';
 
 const token = () => randomUUID().slice(0, 7);
-const scenarios = ['ordinary', 'delayed', 'ambiguous', 'missing', 'duplicate-control', 'stale'];
+const scenarios = ['ordinary', 'delayed', 'late-options', 'collision', 'reclassified', 'replaced', 'ambiguous', 'missing', 'duplicate-control', 'stale'];
 process.env.MORI_FIXTURE_PROGRAMS = '1';
 
 // Only this local fixture knows the option values, identifiers and answers.
@@ -32,7 +32,7 @@ function fixture(spec, cases) {
         if(key==='duplicate-control')region.append(region.firstChild.cloneNode(true));
         const select=region.querySelector('select');
         const box=region.querySelector('input');
-        select.onchange=()=>record('selected');
+        region.addEventListener('change',e=>{if(e.target.tagName==='SELECT')record('selected')});
         box.onchange=()=>record('checked');
         region.querySelector('button').onclick=()=>{
           record('apply');
@@ -41,10 +41,18 @@ function fixture(spec, cases) {
           setTimeout(()=>{result.textContent=s.report+' '+expected.answer;result.removeAttribute('aria-busy');record('updated')},290);
         };
         const populate=()=>{
+          if(key==='collision')select.add(new Option('other',s.option));
           if(key!=='missing')select.add(new Option(s.option,expected.value));
           if(key==='ambiguous')select.add(new Option(s.option,expected.value+'2'));
         };
-        populate();
+        if(key==='reclassified')setTimeout(()=>select.setAttribute('autocomplete','cc-number'),850);
+        if(key==='replaced')setTimeout(()=>{
+          const next=select.cloneNode(true);
+          next.add(new Option(s.option,expected.value));
+          select.replaceWith(next);
+        },1250);
+        else if(key==='late-options'||key==='reclassified')setTimeout(populate,1250);
+        else populate();
       },key==='delayed'?950:140);
     };
     </script></html>`;
@@ -80,7 +88,7 @@ for (const entry of ['stdio', 'sidebar']) {
     if (!sidebar) peer = await connectMcp(h.stateDir, { profile:'programs' });
     const io = browserUseCalls(h,entry,sidebar,peer);
     assert.equal((await h.request({ action:'status' })).settings.trajectory,'full');
-    for (const key of (sidebar ? ['ordinary','delayed'] : scenarios)) {
+    for (const key of (sidebar ? ['ordinary','delayed','late-options','collision'] : scenarios)) {
       const url = h.url+'?case='+key;
       const first = io.calls;
       const start = Date.now();
@@ -99,7 +107,7 @@ for (const entry of ['stdio', 'sidebar']) {
       console.log(JSON.stringify({entry,key,code,first:at[0],longest,executeMs:ended-sent,goal:at[4],reply:ended-start,events:events.map(e=>e.type)}));
       try {
         assert.equal(io.calls-first,2);
-        if (['ordinary','delayed'].includes(key)) {
+        if (['ordinary','delayed','late-options','collision'].includes(key)) {
           assert.equal(result.ok,true);
           assert.equal(result.value,spec.report+' '+cases[key].answer);
           assert.deepEqual(result.feedback.status,[result.value]);
@@ -110,7 +118,11 @@ for (const entry of ['stdio', 'sidebar']) {
           assert.equal(result.ok,false);
           assert.equal(result.value,undefined);
           assert.deepEqual(events.map(e=>e.type),key==='stale'?['open','selected','checked','apply']:['open']);
-          assert.match(code,({ambiguous:/AMBIGUOUS/,missing:/NOT_FOUND/,'duplicate-control':/AMBIGUOUS/,stale:/TIMEOUT/})[key]);
+          const reasons = {
+            ambiguous: /AMBIGUOUS/, missing: /NOT_FOUND/, 'duplicate-control': /AMBIGUOUS/,
+            reclassified: /STALE_ELEMENT_REF|SENSITIVE_TARGET/, replaced: /STALE_ELEMENT_REF/, stale: /TIMEOUT/
+          };
+          assert.match(code, reasons[key]);
         }
       } catch (error) {
         failures++;

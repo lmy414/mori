@@ -14,7 +14,7 @@
 
 - [Chrome 调试接口](https://developer.chrome.com/docs/extensions/reference/api/debugger#restricted_domains)从 125 起支持扁平子会话。跨进程框架按 `tabId`、附属 `sessionId` 和父框架关系路由，拒绝脱离或未知的会话。同进程框架共享目标，由 Browser Core 处理执行上下文。
 - 指令集按需开放页面、输入、可访问性和 DOM 查询等能力。原生 JavaScript 弹窗使用 Page 事件。拒绝 Browser 域、下载控制和文件上传。不转发请求正文、认证头或控制台日志。
-- 此通道要求 Chromium 调试接口。Firefox 和 Camoufox 明确返回 `UNSUPPORTED_TRANSPORT`。此批不切换任何产品入口。
+- 此通道要求 Chromium 调试接口。Firefox 和 Camoufox 明确返回 `UNSUPPORTED_TRANSPORT`。[默认工具](mcp.md#默认工具)由可信宿主接入此通道。缺少传输时不会自动切换到兼容模式。
 
 ## 测试与来源
 

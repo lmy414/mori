@@ -6,6 +6,9 @@
     "@mavis/agent-tools": "0.2.1",
     "quickjs-emscripten": "0.31.0"
   },
+  "localSha256": {
+    "packages/local-runtime-v2/src/service/browser-use/program/guest-library.ts": "f4ae25ff8484fde5553477449ef0b5ce0eb40470bf2347fbd8344b0089808dbc"
+  },
   "sha256": {
     "LICENSE": "28bb5c2948742f9f8d27ed84882844d09dff07cb5df64f20729875e8582a18ea",
     "LICENSE-STATUS.md": "8aa32b807dd5bae4e8fb94c5de96ed91bb1e2d84b81c4a66ecd7cbfd9d4edc37",

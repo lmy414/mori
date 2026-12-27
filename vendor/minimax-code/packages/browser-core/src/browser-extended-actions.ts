@@ -87,7 +87,7 @@ interface SelectState {
  * Sets a select's options by value or exact label and reports what it selected;
  * runs with the select as `this`, for select_option and for program ops.
  */
-export const SELECT_MUTATION_FUNCTION = `function (wanted) {
+export const SELECT_MUTATION_FUNCTION = `function (wanted, match, preview) {
         if (!(this instanceof HTMLSelectElement)) {
           return {
             selectable: false,
@@ -104,7 +104,11 @@ export const SELECT_MUTATION_FUNCTION = `function (wanted) {
         const requestedEntries = [
           ...new Set(Array.isArray(wanted) ? wanted.map(String) : []),
         ];
-        const options = Array.prototype.slice.call(this.options || []);
+        // Program selection must not force a hidden or disabled choice. The
+        // preview returns before any change, so pending choices can be polled.
+        const allOptions = Array.prototype.slice.call(this.options || []);
+        const options = match ? allOptions.filter((option) => !option.matches(':disabled') &&
+          !option.closest('[hidden]') && getComputedStyle(option).display !== 'none') : allOptions;
         const selectedValuesOf = () =>
           options.filter((option) => option.selected).map((option) => String(option.value));
         const multiple = Boolean(this.multiple);
@@ -128,13 +132,13 @@ export const SELECT_MUTATION_FUNCTION = `function (wanted) {
           if (!values.includes(value)) values.push(value);
         };
         for (const entry of requestedEntries) {
-          if (byValue.has(entry)) {
+          if (match !== 'label' && byValue.has(entry)) {
             pushValue(entry);
             continue;
           }
           const wantedLabel = normalize(entry);
           let labelMatches = options.filter((option) => optionLabel(option) === wantedLabel);
-          if (labelMatches.length === 0) {
+          if (labelMatches.length === 0 && match !== 'label') {
             const folded = wantedLabel.toLowerCase();
             labelMatches = options.filter(
               (option) => optionLabel(option).toLowerCase() === folded,
@@ -197,10 +201,12 @@ export const SELECT_MUTATION_FUNCTION = `function (wanted) {
         }
         // Duplicate options share a value; select one per value (the first
         // enabled) so a multi-select does not report the value twice.
+        if (preview) return { selectable: true, multiple, missingValues, resolvedValues: values, selectedValues: selectedValuesOf() };
         const pending = new Set(values);
-        for (const option of options) option.selected = false;
+        for (const option of allOptions) option.selected = false;
         for (const option of options) {
           const value = String(option.value);
+          if (match === 'label' && !requestedEntries.some(entry => normalize(entry) === optionLabel(option))) continue;
           if (!option.disabled && pending.delete(value)) option.selected = true;
         }
         for (const option of options) {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import '../scripts/build-browser-core.mjs';
+import { checkBrowserSelect } from './browser-select.mjs';
 
 const { bindBrowserPage } = await import('../lib/browser-use/core.js');
 const tabId = 12;
@@ -213,6 +214,7 @@ try {
   assert.ok(pointers.length >= 5);
   console.log('Verified dynamic filters, live values, styled checkbox, delayed results, pagination, modal and scroll.',
     { pointers: pointers.length, blocked: blocked.result.error.code, wrong });
+  await checkBrowserSelect(page, bound);
 } finally {
   bound?.dispose();
   await browser.close();
