@@ -758,6 +758,11 @@
     "\u66F4\u65B0\u914D\u7F6E\u5931\u8D25\uFF1A": "Could not update settings: ",
     "\u4EFB\u52A1\u64CD\u4F5C\u5931\u8D25\uFF1A{0}": "Task action failed: {0}",
     "\u672C\u673A Agent \u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u65B0\u8FDE\u63A5\u3002": "Lost connection to the local agent. Reconnecting.",
+    "\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002": "The local service is not ready yet. Retrying automatically.",
+    "\u65E7\u7248\u300C\u654F\u6377\u300D\u6307\u9488\u5DF2\u5E76\u5165\u300C\u64CD\u4F5C\u8F68\u8FF9\u300D\uFF0C\u53EF\u5728\u8FD9\u91CC\u91CD\u65B0\u9009\u62E9\u3002": "The retired quick pointer style is now part of Action trajectory. Pick a new option here.",
+    "\u77E5\u9053\u4E86": "Got it",
+    "\u672C\u673A\u670D\u52A1\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002": "The local service connection dropped. Waiting for it to come back.",
+    "\u672C\u673A\u670D\u52A1\u4ECD\u672A\u8FDE\u63A5\uFF1A{0}": "The local service is still not connected: {0}",
     "\u91CD\u65B0\u8FDE\u63A5\u5931\u8D25\uFF1A": "Could not reconnect: ",
     "\u6B63\u5728\u505C\u6B62": "Stopping",
     "\u6B63\u5728\u8FDE\u63A5 Agent\u2026": "Connecting to agent\u2026",
@@ -776,7 +781,13 @@
     "\u8FDE\u63A5\u672C\u673A\u670D\u52A1\u5931\u8D25\uFF1A": "Could not connect to the local service: ",
     "\u4FA7\u680F\u521D\u59CB\u5316\u5931\u8D25\uFF1A{0}": "Sidebar initialization failed: {0}",
     "{0}\u5F53\u524D{1}\uFF0C\u5207\u6362\u81F3{2}": "{0}Currently {1}. Switch to {2}",
-    "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. "
+    "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. ",
+    "\u5B8C\u6574\u52A8\u753B": "Full animation",
+    "\u51CF\u5C11\u52A8\u753B": "Reduced animation",
+    "\u5173\u95ED\u8F68\u8FF9\u52A8\u753B": "Turn off trajectory animation",
+    "\u865A\u62DF\u9F20\u6807\u3001\u610F\u56FE\u6C14\u6CE1\u4E0E\u843D\u70B9\u53CD\u9988\u7684\u663E\u793A\u65B9\u5F0F\u3002\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u505C\u6B62\u952E\u548C\u5FC5\u8981\u7684\u786E\u8BA4\u63D0\u793A\u3002": "How the virtual pointer, intent bubble and landing feedback are shown. The stop key and required prompts stay in every option.",
+    "\u6B63\u5728\u6838\u5BF9": "Verifying result",
+    "\u672A\u80FD\u786E\u8BA4": "Could not confirm"
   };
 
   // adapters/shared/locale.js
@@ -1230,6 +1241,8 @@
       for (const input of radios) input.checked = String(settings[input.name]) === input.value;
       if (document.activeElement !== prefix) prefix.value = settings.groupPrefix ?? "";
       for (const segments of settingsBox.querySelectorAll(".segments")) syncSegment(segments);
+      const notice = $("trajectoryNotice");
+      if (notice) notice.hidden = settings.trajectoryNotice !== "snappy";
       settingsBox.disabled = false;
     }
     async function refresh() {
@@ -1269,12 +1282,25 @@
       $("taskIdleMinutes").addEventListener("change", (event) => {
         void save("taskIdleMinutes", Number(event.target.value));
       });
+      $("trajectoryNoticeDismiss")?.addEventListener("click", () => {
+        void writeSettings("dismissTrajectoryNotice");
+      });
       for (const input of switches) input.addEventListener("change", () => {
         void save(input.id, input.checked);
       });
-      for (const input of radios) input.addEventListener("change", () => {
-        if (input.checked) void save(input.name, input.name === "defaultNewTabFront" ? input.value === "true" : input.value);
-      });
+      for (const input of radios) {
+        let last = { value: null, at: 0 };
+        const commit = () => {
+          if (!input.checked) return;
+          const value = input.name === "defaultNewTabFront" ? input.value === "true" : input.value;
+          const now = Date.now();
+          if (last.value === value && now - last.at < 250) return;
+          last = { value, at: now };
+          void save(input.name, value);
+        };
+        input.addEventListener("change", commit);
+        if (input.name === "trajectory") input.addEventListener("click", commit);
+      }
       const savePrefix = () => {
         if (Array.from(prefix.value.trim()).length > 12) prefix.value = normalizePrefix(prefix.value);
         void save("groupPrefix", prefix.value);

@@ -63,6 +63,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const input of switches) input.checked = settings[input.id];
     for (const input of radios) input.checked = String(settings[input.name]) === input.value;
     if (document.activeElement !== prefix) prefix.value = settings.groupPrefix;
+    const notice = document.getElementById('trajectoryNotice');
+    if (notice) notice.hidden = settings.trajectoryNotice !== 'snappy';
     basic.inert = false;
     advanced.inert = !advanced.classList.contains('is-open');
   }
@@ -98,10 +100,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const save = (key, value) => writeSettings('setSettings', { settings: { [key]: value } });
+  document.getElementById('trajectoryNoticeDismiss')?.addEventListener('click', () => { void writeSettings('dismissTrajectoryNotice'); });
   for (const input of switches) input.addEventListener('change', () => save(input.id, input.checked));
-  for (const input of radios) input.addEventListener('change', () => {
-    if (input.checked) void save(input.name, input.name === 'defaultNewTabFront' ? input.value === 'true' : input.value);
-  });
+  for (const input of radios) {
+    let last = { value: null, at: 0 };
+    const commit = () => {
+      if (!input.checked) return;
+      const value = input.name === 'defaultNewTabFront' ? input.value === 'true' : input.value;
+      // One interaction fires both click and change; a click on the already
+      // selected tier must still persist the explicit choice.
+      const now = Date.now();
+      if (last.value === value && now - last.at < 250) return;
+      last = { value, at: now };
+      void save(input.name, value);
+    };
+    input.addEventListener('change', commit);
+    if (input.name === 'trajectory') input.addEventListener('click', commit);
+  }
   function savePrefix() {
     if (Array.from(prefix.value.trim()).length > 12) prefix.value = normalizeSetting('groupPrefix', prefix.value);
     void save('groupPrefix', prefix.value);

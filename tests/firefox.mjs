@@ -12,6 +12,7 @@ import { verifyMcpPage } from './mcp-client.mjs';
 import { launchFirefox, until } from './firefox-driver.mjs';
 import { defaultSettings } from '../adapters/shared/settings.js';
 import { verifyTaskTabs } from './browser-agent.mjs';
+import { geckoSequenceFixture, verifyGeckoSequence } from './gecko-sequence.mjs';
 
 const headed = process.env.EMAO_BROWSER_HEADED === '1';
 const runDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-firefox-'));
@@ -43,7 +44,7 @@ const server = http.createServer((req, res) => {
   }
   if (req.url.startsWith('/csp')) res.setHeader('Content-Security-Policy', "script-src 'self'; style-src 'none'");
   res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' });
-  res.end(fixture);
+  res.end(req.url === '/sequence' ? geckoSequenceFixture : fixture);
 });
 let broker, firefox;
 try {
@@ -81,10 +82,14 @@ try {
   const forIdentity = browserId => (action, params = {}) => requestAt(broker, { action, browserId, ...params });
   const call = forIdentity(main.id);
   const status = await call('status');
-  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false, taskTabs: true });
+  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false, taskTabs: true, batchFeedback: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, sequenceVerify: 1 });
   assert.deepEqual(status.settings, defaultSettings('firefox'));
   assert.equal(status.identityName, 'Firefox');
   pass('real Firefox default identity and feature flags');
+  const sequencePage = await call('new_page', { url: `${origin}/sequence`, sessionId: 'gecko-sequence', front: true });
+  await verifyGeckoSequence({ runDir, call: args => requestAt(broker, { browserId: main.id, pageId: sequencePage.pageId, sessionId: 'gecko-sequence', ...args }) });
+  await call('close_page', { pageId: sequencePage.pageId });
+  pass('real Firefox sequence waits for asynchronous options, uploads, verifies and stops on modal or spending');
 
   const session = { sessionId: 'firefox-test', clientName: 'codex' };
   const open = async (route, params = {}, identity = call) => {
@@ -245,19 +250,19 @@ try {
   await firefox.chrome("Services.prefs.setIntPref('ui.prefersReducedMotion', 0);");
   await firefox.inspectContent(`
     const target = document.querySelector('#save');
-    target.addEventListener('click', () => {
+    target.addEventListener('click', event => {
       const pointer = document.querySelector('emao-overlay').openOrClosedShadowRoot.querySelector('.pointer');
       const [x, y] = getComputedStyle(pointer).translate.split(' ').map(parseFloat);
       const rect = target.getBoundingClientRect();
       target.dataset.pointerAtClick = JSON.stringify({ distance: Math.hypot(x - rect.x - rect.width / 2, y - rect.y - rect.height / 2),
-        flying: pointer.getAnimations().length, pressed: pointer.querySelector('svg').getAnimations().length });
+        flying: pointer.getAnimations().length, pressed: pointer.querySelector('svg').getAnimations().length, trusted: event.isTrusted });
     }, { once: true });
   `);
   await act('click', { selector: '#save' });
   const landed = JSON.parse(await firefox.content("return document.querySelector('#save').dataset.pointerAtClick;"));
-  assert.ok(landed.distance < 2 && landed.flying === 0 && landed.pressed === 1, JSON.stringify(landed));
+  assert.ok(landed.distance < 2 && landed.flying === 0 && landed.pressed === 0 && !landed.trusted, JSON.stringify(landed));
   await firefox.chrome("Services.prefs.clearUserPref('ui.prefersReducedMotion');");
-  pass('Firefox DOM click observes the pointer already at the target');
+  pass('Firefox DOM click observes the pointer at the target without a false native press');
 
   await act('hover', { selector: '#save' });
   const screenshotOverlay = await until(async () => { const value = await overlay(); return value?.visible && value; }, 'the overlay before screenshot');
@@ -306,13 +311,15 @@ try {
     window.emaoPanelErrors = [];
     for (const type of ['error', 'unhandledrejection', 'securitypolicyviolation']) addEventListener(type, event => window.emaoPanelErrors.push(type + ': ' + (event.message ?? event.violatedDirective ?? event.reason)));
   `);
-  await firefox.content("document.querySelector('#pause').click(); document.querySelector('#overlay').click(); document.querySelector('#autoGroup').click();");
+  await firefox.content("document.querySelector('#pause').click(); document.querySelector('#trajectory input[value=off]').click(); document.querySelector('#autoGroup').click();");
   await until(async () => { const value = await call('status'); return !value.paused && !value.settings.overlay && !value.settings.autoGroup; }, 'panel settings');
   const ungrouped = await open('/fixture?panel');
   assert.equal((await until(() => tab(ungrouped), 'the ungrouped tab')).group, null);
   await act('fill', { selector: '#title', text: 'plain', overlay: false });
-  assert.equal(await evaluate("document.querySelector('emao-overlay') === null"), true);
-  pass('panel connection status, resume and both settings switches');
+  // The trajectory is off and this call also hides it: no pointer is drawn,
+  // while the stop key host stays for the mutating action.
+  assert.notEqual(await evaluate("document.querySelector('emao-overlay')"), null);
+  pass('panel connection status, resume and the trajectory and grouping settings');
   await firefox.content(`
     const click = selector => document.querySelector(selector).click();
     click('#theme');
@@ -323,11 +330,10 @@ try {
     prefix.value = '  Emao  ';
     prefix.dispatchEvent(new Event('input', { bubbles: true }));
     click('#groupColor input[value=green]');
-    click('#pointerMotion input[value=off]');
-    click('#showPresenceBar');
+    click('#trajectory input[value=reduced]');
   `);
-  const custom = { autoGroup: false, overlay: false, defaultNewTabFront: true, hideOverlayOnScreenshot: false,
-    groupPrefix: 'Emao', groupColor: 'green', pointerMotion: 'off', showPresenceBar: false };
+  const custom = { autoGroup: false, overlay: true, trajectory: 'reduced', defaultNewTabFront: true, hideOverlayOnScreenshot: false,
+    groupPrefix: 'Emao', groupColor: 'green' };
   await until(async () => {
     const { settings } = await call('status');
     return Object.entries(custom).every(([key,value]) => settings[key] === value);

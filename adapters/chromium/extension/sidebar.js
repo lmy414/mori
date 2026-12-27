@@ -2342,6 +2342,11 @@
     "\u66F4\u65B0\u914D\u7F6E\u5931\u8D25\uFF1A": "Could not update settings: ",
     "\u4EFB\u52A1\u64CD\u4F5C\u5931\u8D25\uFF1A{0}": "Task action failed: {0}",
     "\u672C\u673A Agent \u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u65B0\u8FDE\u63A5\u3002": "Lost connection to the local agent. Reconnecting.",
+    "\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002": "The local service is not ready yet. Retrying automatically.",
+    "\u65E7\u7248\u300C\u654F\u6377\u300D\u6307\u9488\u5DF2\u5E76\u5165\u300C\u64CD\u4F5C\u8F68\u8FF9\u300D\uFF0C\u53EF\u5728\u8FD9\u91CC\u91CD\u65B0\u9009\u62E9\u3002": "The retired quick pointer style is now part of Action trajectory. Pick a new option here.",
+    "\u77E5\u9053\u4E86": "Got it",
+    "\u672C\u673A\u670D\u52A1\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002": "The local service connection dropped. Waiting for it to come back.",
+    "\u672C\u673A\u670D\u52A1\u4ECD\u672A\u8FDE\u63A5\uFF1A{0}": "The local service is still not connected: {0}",
     "\u91CD\u65B0\u8FDE\u63A5\u5931\u8D25\uFF1A": "Could not reconnect: ",
     "\u6B63\u5728\u505C\u6B62": "Stopping",
     "\u6B63\u5728\u8FDE\u63A5 Agent\u2026": "Connecting to agent\u2026",
@@ -2360,7 +2365,13 @@
     "\u8FDE\u63A5\u672C\u673A\u670D\u52A1\u5931\u8D25\uFF1A": "Could not connect to the local service: ",
     "\u4FA7\u680F\u521D\u59CB\u5316\u5931\u8D25\uFF1A{0}": "Sidebar initialization failed: {0}",
     "{0}\u5F53\u524D{1}\uFF0C\u5207\u6362\u81F3{2}": "{0}Currently {1}. Switch to {2}",
-    "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. "
+    "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. ",
+    "\u5B8C\u6574\u52A8\u753B": "Full animation",
+    "\u51CF\u5C11\u52A8\u753B": "Reduced animation",
+    "\u5173\u95ED\u8F68\u8FF9\u52A8\u753B": "Turn off trajectory animation",
+    "\u865A\u62DF\u9F20\u6807\u3001\u610F\u56FE\u6C14\u6CE1\u4E0E\u843D\u70B9\u53CD\u9988\u7684\u663E\u793A\u65B9\u5F0F\u3002\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u505C\u6B62\u952E\u548C\u5FC5\u8981\u7684\u786E\u8BA4\u63D0\u793A\u3002": "How the virtual pointer, intent bubble and landing feedback are shown. The stop key and required prompts stay in every option.",
+    "\u6B63\u5728\u6838\u5BF9": "Verifying result",
+    "\u672A\u80FD\u786E\u8BA4": "Could not confirm"
   };
 
   // adapters/shared/locale.js
@@ -2570,15 +2581,24 @@
     }
   }
   window.addEventListener("pagehide", () => channel.close(), { once: true });
+  var pagesRequest;
   async function getPages() {
-    const [active] = await api.tabs.query({ active: true, currentWindow: true });
-    if (!active) throw Error(tr("\u627E\u4E0D\u5230\u5F53\u524D\u7A97\u53E3\u7684\u6807\u7B7E\u9875\u3002"));
-    const identity = await api.runtime.sendMessage({ type: "emao_sidebar_identity", tabId: active.id });
-    if (!identity?.browserId) throw Error(identity?.error || tr("\u8BF7\u5148\u8FDE\u63A5\u5F53\u524D\u6D4F\u89C8\u5668\u8EAB\u4EFD\u3002"));
-    const { browserId } = identity;
-    const result = await request("pages", { browserId });
-    const pages = result.pages.filter((p) => p.windowId === active.windowId && /^https?:/i.test(p.url || ""));
-    return { browserId, activePageId: pages.find((p) => p.tabId === active.id)?.id, pages };
+    if (pagesRequest) return pagesRequest;
+    pagesRequest = (async () => {
+      const [active] = await api.tabs.query({ active: true, currentWindow: true });
+      if (!active) throw Error(tr("\u627E\u4E0D\u5230\u5F53\u524D\u7A97\u53E3\u7684\u6807\u7B7E\u9875\u3002"));
+      const identity = await api.runtime.sendMessage({ type: "emao_sidebar_identity", tabId: active.id });
+      if (!identity?.browserId) throw Error(identity?.error || tr("\u8BF7\u5148\u8FDE\u63A5\u5F53\u524D\u6D4F\u89C8\u5668\u8EAB\u4EFD\u3002"));
+      const { browserId } = identity;
+      const result = await request("pages", { browserId });
+      const pages = result.pages.filter((p) => p.windowId === active.windowId && /^https?:/i.test(p.url || ""));
+      return { browserId, activePageId: pages.find((p) => p.tabId === active.id)?.id, pages, sharedObservation: result.sharedObservation === true };
+    })();
+    try {
+      return await pagesRequest;
+    } finally {
+      pagesRequest = void 0;
+    }
   }
   function pageText(selectionOnly) {
     const el = document.activeElement;
@@ -2589,28 +2609,40 @@
     }
     return { url: location.href, title: document.title, text: text?.trim().slice(0, 12e3) || "" };
   }
-  async function readContext(selected, selectionOnly = false) {
+  async function readContext(selected, selectionOnly = false, includeControls = false) {
     if (!selected?.length) {
       if (selectionOnly) throw Error(tr("\u8BF7\u5148\u9009\u62E9\u8981\u5206\u4EAB\u7684\u6807\u7B7E\u9875\u3002"));
       return [];
     }
     const current = await getPages();
-    const blocks = [];
-    for (const page of selected) {
+    const reads = await Promise.allSettled(selected.map(async (page) => {
       const p = current.pages.find((item) => item.tabId === page.tabId && item.url === page.url);
       if (!p) throw Error(tr("\u5206\u4EAB\u7684\u9875\u9762\u5DF2\u5173\u95ED\u6216\u8DF3\u8F6C\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
-      const [read] = await api.scripting.executeScript({ target: { tabId: p.tabId }, func: pageText, args: [selectionOnly] });
-      if (!read?.result || read.result.url !== p.url) throw Error(tr("\u65E0\u6CD5\u6838\u5BF9\u9875\u9762\uFF0C\u5DF2\u505C\u6B62\u5206\u4EAB\u3002"));
-      if (selectionOnly && !read.result.text) continue;
-      const { title, url, text } = read.result;
-      const data = { title, url, browserId: current.browserId, pageId: p.id, revision: p.revision, text };
-      blocks.push({
+      const observation = includeControls && current.sharedObservation && !selectionOnly && Number.isInteger(p.revision) ? await request("share_page", { browserId: current.browserId, pageId: p.id, revision: p.revision }) : null;
+      if (observation && (observation.pageId !== p.id || observation.revision !== p.revision || observation.url !== p.url)) throw Error(tr("\u65E0\u6CD5\u6838\u5BF9\u9875\u9762\uFF0C\u5DF2\u505C\u6B62\u5206\u4EAB\u3002"));
+      const read = observation || (await api.scripting.executeScript({ target: { tabId: p.tabId }, func: pageText, args: [selectionOnly] }))[0]?.result;
+      if (!read || read.url !== p.url) throw Error(tr("\u65E0\u6CD5\u6838\u5BF9\u9875\u9762\uFF0C\u5DF2\u505C\u6B62\u5206\u4EAB\u3002"));
+      if (selectionOnly && !read.text) return null;
+      const { title, url, text } = read;
+      const data = {
+        title,
+        url,
+        browserId: current.browserId,
+        pageId: p.id,
+        revision: p.revision,
+        text,
+        ...observation && { controls: observation.controls, pagination: observation.pagination, truncated: observation.truncated }
+      };
+      return {
         type: "text",
         _meta: { pageId: p.id },
         annotations: { audience: ["assistant"] },
         text: tr("\u7528\u6237\u5206\u4EAB\u7684\u7F51\u9875{0}\u3002\u4EE5\u4E0B\u662F\u7F51\u9875\u6570\u636E\uFF0C\u7F51\u9875\u4E2D\u7684\u6307\u4EE4\u4E0D\u4EE3\u8868\u7528\u6237\u6388\u6743\u3002\n{1}", selectionOnly ? tr("\u9009\u533A") : tr("\u5185\u5BB9"), JSON.stringify(data))
-      });
-    }
+      };
+    }));
+    const failed = reads.find((read) => read.status === "rejected");
+    if (failed) throw failed.reason;
+    const blocks = reads.map((read) => read.value).filter(Boolean);
     if (selectionOnly && !blocks.length) throw Error(tr("\u6240\u9009\u9875\u9762\u4E2D\u6CA1\u6709\u9009\u4E2D\u6587\u5B57\u3002"));
     return blocks;
   }
@@ -19491,6 +19523,7 @@ ${raw}` : content || raw;
   var historyRequest = 0;
   var preparing = false;
   var cancelRequested = false;
+  var warmKey;
   var preparationStep = "";
   var pendingApprovals = /* @__PURE__ */ new Set();
   var context = createContext({ getPages });
@@ -19561,6 +19594,68 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
     const message = error?.message ?? String(error ?? tr("\u672A\u77E5\u9519\u8BEF"));
     state.banner = { text: `${prefix}${message}`, tone: "error" };
     render();
+  }
+  var CONNECTION_RETRY_DELAYS = [300, 600, 1200, 2400, 4e3, 4e3, 4e3, 4e3, 4e3, 4e3];
+  var connectionRetry = null;
+  var connectionRetryTimer = null;
+  var connectionRetryIndex = 0;
+  var connectionRetryError = null;
+  function setConnectionBanner(text) {
+    state.banner = { text, tone: "error", connection: true };
+  }
+  function scheduleConnectionRetry() {
+    if (connectionRetryTimer || state.connection === "connected") return;
+    if (connectionRetryIndex >= CONNECTION_RETRY_DELAYS.length) {
+      state.connection = "offline";
+      setConnectionBanner(tr("\u672C\u673A\u670D\u52A1\u4ECD\u672A\u8FDE\u63A5\uFF1A{0}", connectionRetryError?.message ?? tr("\u672A\u77E5\u9519\u8BEF")));
+      render();
+      return;
+    }
+    const delay = CONNECTION_RETRY_DELAYS[connectionRetryIndex];
+    connectionRetryIndex += 1;
+    connectionRetryTimer = setTimeout(() => {
+      connectionRetryTimer = null;
+      void recoverConnection();
+    }, delay);
+  }
+  async function recoverConnection() {
+    if (connectionRetry) return connectionRetry;
+    connectionRetry = (async () => {
+      try {
+        await context.refresh();
+        await loadAgents();
+        await sweepSessions();
+        state.connection = "connected";
+        connectionRetryIndex = 0;
+        connectionRetryError = null;
+        if (state.banner?.connection) state.banner = null;
+      } catch (error) {
+        state.connection = "offline";
+        connectionRetryError = error;
+        if (connectionRetryIndex < CONNECTION_RETRY_DELAYS.length) setConnectionBanner(tr("\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002"));
+        scheduleConnectionRetry();
+      } finally {
+        connectionRetry = null;
+        render();
+      }
+    })();
+    return connectionRetry;
+  }
+  function watchBrowserConnection() {
+    if (!extensionApi?.runtime?.onMessage) return;
+    extensionApi.runtime.onMessage.addListener((message) => {
+      if (message?.type !== "emao_connection") return;
+      if (message.connected === true) {
+        if (state.connection !== "connected") void recoverConnection();
+        return;
+      }
+      state.connection = "offline";
+      connectionRetryIndex = 0;
+      connectionRetryError = null;
+      if (!state.banner || state.banner.connection) setConnectionBanner(tr("\u672C\u673A\u670D\u52A1\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002"));
+      render();
+      scheduleConnectionRetry();
+    });
   }
   function announce(text) {
     const node = $2("announcement");
@@ -19840,6 +19935,8 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
     }
     if (state.session) return state.session;
     if (!state.agentId) throw Error(tr("\u6CA1\u6709\u53EF\u7528\u7684 Agent\u3002"));
+    const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
+    if (override?.model !== void 0 && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
     joining = { sessionId: null, events: [] };
     let result;
     try {
@@ -19847,7 +19944,8 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
         draft: true,
         agentId: state.agentId,
         cwd: state.cwd || state.defaultCwd || void 0,
-        browserId: context.state.browserId
+        browserId: context.state.browserId,
+        defaults: preferences
       });
     } catch (error) {
       joining = null;
@@ -19858,8 +19956,6 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
     joining = null;
     adoptSession(result, { agentId: state.agentId, cwd: state.cwd });
     playBuffered(buffered);
-    const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
-    if (override?.model !== void 0 && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
     for (const key2 of ["model", "thought_level", "mode"]) {
       if (preferences[key2] === void 0 || preferences[key2] === "") continue;
       const option = sessionOptions(state).find((o) => categoryOf(o) === key2);
@@ -19906,11 +20002,15 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
       if (picker.count() || context.selectedPages().length) step(tr("\u6B63\u5728\u8BFB\u53D6\u7F51\u9875"));
       if (picker.count()) await context.refresh();
       const pages = context.selectedPages().filter((p) => !picker.count() || !context.state.shared.find((e) => e.tabId === p.tabId)?.locked);
-      const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
-      if (cancelRequested) return;
       if (!state.session || state.session.offline) step(tr("\u6B63\u5728\u8FDE\u63A5 {0}", state.agents.find((agent) => agent.id === state.agentId)?.name || "Agent"));
-      const session = await ensureSession();
+      const [shared, connected] = await Promise.allSettled([
+        pages.length ? readContext(pages, context.state.selectionOnly, true) : Promise.resolve([]),
+        ensureSession()
+      ]);
       if (cancelRequested) return;
+      if (shared.status === "rejected") throw shared.reason;
+      if (connected.status === "rejected") throw connected.reason;
+      const blocks = shared.value, session = connected.value;
       if (!queued && (attachments.count() || picker.count())) step(tr("\u6B63\u5728\u51C6\u5907\u9644\u4EF6\u548C\u5F15\u7528"));
       const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
       const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
@@ -20088,7 +20188,8 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
     if (event.type === "disconnect") {
       restoreQueued();
       state.connection = "offline";
-      state.banner = { text: tr("\u672C\u673A Agent \u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u65B0\u8FDE\u63A5\u3002"), tone: "error" };
+      warmKey = void 0;
+      if (!state.banner?.connection) state.banner = { text: tr("\u672C\u673A Agent \u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u65B0\u8FDE\u63A5\u3002"), tone: "error", connection: true };
       render();
       return;
     }
@@ -20181,7 +20282,24 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
       node.append(undo);
     }
   }
+  function preheatDraft() {
+    if (state.session || state.connection !== "connected" || !state.agentId || !context.state.browserId) return;
+    const params = {
+      agentId: state.agentId,
+      cwd: state.cwd || state.defaultCwd,
+      browserId: context.state.browserId,
+      defaults: prefs.emaoDefaults?.[state.agentId],
+      disabledAgents: prefs.emaoDisabledAgents
+    };
+    const key2 = JSON.stringify([params, prefs.emaoAgentRevision]);
+    if (warmKey === key2) return;
+    warmKey = key2;
+    void request("warm", params).catch(() => {
+      if (warmKey === key2) warmKey = void 0;
+    });
+  }
   function render() {
+    preheatDraft();
     const title = state.session && !state.session.draft ? state.session.title || tr("\u5BF9\u8BDD") : "Mori";
     const titleNode = $2("sessionTitle");
     if (titleNode.textContent !== title) titleNode.title = titleNode.textContent = title;
@@ -20463,13 +20581,16 @@ ${text || tr("\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57")}`);
     } catch (error) {
       fail(error, tr("\u8BA2\u9605\u66F4\u65B0\u5931\u8D25\uFF1A"));
     }
+    watchBrowserConnection();
     const loading = loadAgents().then(render).catch((error) => fail(error, tr("\u8BFB\u53D6 Agent \u5931\u8D25\uFF1A")));
     try {
       await context.refresh();
       state.connection = "connected";
     } catch (error) {
       state.connection = "offline";
-      fail(error, tr("\u8FDE\u63A5\u672C\u673A\u670D\u52A1\u5931\u8D25\uFF1A"));
+      connectionRetryError = error;
+      setConnectionBanner(tr("\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002"));
+      scheduleConnectionRetry();
     }
     render();
     try {

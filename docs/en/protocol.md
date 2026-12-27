@@ -39,6 +39,8 @@ The MCP server uses `EMAO_AGENT_SESSION_ID` first, then `_meta["ai.opencode/sess
 
 Tasks are scoped by `browserId`, `sessionId` and `taskId`. An omitted `taskId` defaults to `default`. A `batch` runs 1 to 20 steps in the same queue. Steps cannot nest batches or override the session or browser. See [Batches and working tabs](usage.md#batches-and-working-tabs) for failures and confirmations.
 
+Chromium advertises batch feedback optimization as `state.features.batchFeedback: 1`. The broker adds `batchFeedback: {defer: true|false}` to the WebSocket request envelope only for supporting extensions. This is an internal broker/extension field, outside the MCP and CLI action parameters. Every step retains the existing targeting, confirmation and serial queue. The batch returns the latest observation in `observation`, with the final step receipt in `result` and no duplicate observation. Older versions retain their existing feedback behavior.
+
 ### Browser Registration (`hello`)
 
 The extension sends `hello` within five seconds of connecting. The broker replies with `ready` on registration. Setting `preheat: true` requests a connection to the default agent. The extension can send a separate `preheat` frame when the default changes. This is a shortened registration example.

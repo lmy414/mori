@@ -14,6 +14,7 @@ import { semanticChecks } from '../adapters/camoufox/tests/semantic-checks.mjs';
 import { richEditorChecks } from '../adapters/camoufox/tests/rich-editor-checks.mjs';
 import { feedbackChecks } from '../adapters/camoufox/tests/feedback-checks.mjs';
 import { defaultSettings } from '../adapters/shared/settings.js';
+import { geckoSequenceFixture, verifyGeckoSequence } from './gecko-sequence.mjs';
 
 const runDir=await fs.mkdtemp(path.join(os.tmpdir(),'emao-camoufox-')),name=path.basename(runDir),stateDir=path.join(runDir,'bridge');
 const report={startedAt:new Date().toISOString(),checks:[],mode:'stdio MCP, real headless Camoufox, local test accounts only'};
@@ -37,6 +38,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.url==='/worker.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end('postMessage({cores:navigator.hardwareConcurrency,ua:navigator.userAgent})');}
  res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
  if(req.url==='/semantic')return res.end(semanticHtml);
+ if(req.url==='/sequence')return res.end(geckoSequenceFixture);
  if(req.url==='/semantic-frame')return res.end('<!doctype html><label>框架备注<input></label>');
   if(req.url==='/mcp-fixture')return res.end('<meta charset="utf-8"><label>标题<input id="title"></label><button id="save" onclick="document.querySelector(\'#result\').textContent=document.querySelector(\'#title\').value">保存草稿</button><output id="result"></output><button id="generate" aria-label="立即生成" onclick="this.dataset.clicked=\'yes\'">开始</button>');
  res.end(html);
@@ -136,10 +138,16 @@ try{
   check('approved_spend_click_dispatches',await evaluate(a,mcpPage,"document.querySelector('#generate').dataset.clicked")==='yes');
   await verifyMcpPage({stateDir,browserId:await browserId(a),pageId:mcpPage});
   check('mcp_controls_camoufox',await evaluate(a,mcpPage,"document.querySelector('#result').textContent")==='Mori MCP');
+  const sequencePage = await call(a,{action:'new_page',url:new URL('/sequence',url).href,sessionId:'gecko-sequence',front:true});
+  await verifyGeckoSequence({ runDir, call: args => call(a,{pageId:sequencePage.pageId,sessionId:'gecko-sequence',...args}) });
+  await call(a,{action:'close_page',pageId:sequencePage.pageId});
+  check('camoufox_sequence_dynamic_option_upload_verify_and_modal_stop',true);
   await call(a,{action:'close_page',pageId:mcpPage});
  await chrome({action:'native_rename',userContextId:ca.userContextId,name:'松间生活店改名'});await until(async()=>(await chrome({action:'status'})).identities.some(i=>i.id===a&&i.name==='松间生活店改名'));check('rename_preserves_identity_and_fingerprint',(await evaluate(a,pa,fpScript)).cores===fa.cores);
   check('rename_updates_broker_browser_name',!!await until(async()=>(await requestAt(endpoint,{action:'browsers'})).browsers.find(v=>v.id.endsWith(':'+a)&&v.name.endsWith('松间生活店改名'))));
- await chrome({action:'close'});await until(()=>child.exitCode!==null);await launch();
+ await chrome({action:'close'});await until(()=>child.exitCode!==null);
+ await until(async()=>!(await requestAt(endpoint,{action:'browsers'})).browsers.some(b=>b.name.startsWith(name+' / ')));
+ await launch();
  for(const[id,key,fp]of[[a,'alpha',fa],[b,'beta',fb]]){
   const p=await until(async()=>(await call(id,{action:'list_pages'})).pages.find(p=>p.url===url));
   await until(()=>evaluate(id,p.id,"document.querySelector('#account')?.dataset.account").then(v=>v===key));

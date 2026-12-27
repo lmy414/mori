@@ -68,6 +68,10 @@ npm test               # ACP 代理与会话、注册表、MCP、批量动作、
 npm run test:startup   # MCP 零预热启动、Broker 重启恢复与订阅释放测试
 npm run test:opencode  # 需要 PATH 中的 OpenCode，使用本地模拟模型测试 ACP 会话
 npm run test:chromium  # Chrome 或 Edge 的侧栏、引用、设置页、工作区和网页操作
+npm run test:local-actions # 真实扩展上的 observe / run / result 与三档操作轨迹
+npm run trial         # 本地试跑入口：隔离页面与可复制的自然语言指令
+npm run trial:isolated      # 隔离试用入口：私有浏览器、私有服务、私有页面，跑一遍本机样例
+npm run test:isolated-trial # 隔离试用入口的无头自测
 npm run test:firefox   # 真实 Firefox 多容器、分组、覆层与剪贴板回归
 npm run test:camoufox  # 真实 Camoufox 多身份指纹、Draft.js / React 富文本与持久化回归
 ```

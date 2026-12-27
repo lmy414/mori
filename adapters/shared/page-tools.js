@@ -1,13 +1,16 @@
-import { notifyVisual } from './overlay-controller.js';
+import { notifyVisual, visualTarget } from './overlay-controller.js';
+import { waitForDomQuiet } from './dom-quiet.js';
 
 (() => {
   if(globalThis.__EMAO_PAGE_TOOLS__)return;
-  const refs=new Map(),elementRefs=new WeakMap(),nativeOperations=new Map(),frameOperations=new Map();let sequence=0;
+  const refs=new Map(),elementRefs=new WeakMap(),nativeOperations=new Map(),frameOperations=new Map(),modalIds=new WeakMap();let sequence=0;
+  let documentWalk;
+  let treeWalks=0,reusedWalks=0,observations=0;
   const ax=globalThis.EmaoA11y;if(!ax)throw Error('ACCESSIBILITY_ASSET_MISSING：请运行 npm run build。');
   const doc=Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('');
   const clean=(s,n=180)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n);
   const parent=el=>el.assignedSlot||el.parentElement||el.getRootNode()?.host;
-  const overlayNode=el=>el?.matches('emao-overlay,[data-emao-overlay]');
+  const overlayNode=el=>el?.matches?.('emao-overlay,[data-emao-overlay]');
   function insideOverlay(el){
     for(let p=el;p;p=parent(p))if(overlayNode(p))return true;
     return false;
@@ -28,12 +31,95 @@ import { notifyVisual } from './overlay-controller.js';
     const sig=signature(el),old=elementRefs.get(el);if(old&&refs.get(old)?.signature===sig)return old;
     if(old)refs.delete(old);const ref=doc+'-e'+(++sequence);refs.set(ref,{el,signature:sig});elementRefs.set(el,ref);return ref;
   }
+  function invalidateWalk(){
+    documentWalk?.observer.disconnect();
+    documentWalk=undefined;
+  }
+  window.addEventListener('pagehide',invalidateWalk);
+  function structuralChange(records){
+    return records.some(record=>{
+      if(insideOverlay(record.target))return false;
+      if(record.type==='attributes')return true;
+      return [...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1&&!overlayNode(node));
+    });
+  }
   function walk(root=document){
+    // Reuse only tree membership. Names, attributes, values, computed visibility,
+    // geometry and hit targets are always read live. Observe open shadow roots
+    // too, and detect newly attached roots (attachShadow emits no DOM mutation).
+    if(root===document&&documentWalk){
+      const {observer,nodes,shadowRoots,slots,truncated}=documentWalk;
+      const sameSlots=[...slots].every(([slot,previous])=>{
+        const current=slot.assignedElements({flatten:true});
+        return current.length===previous.length&&current.every((el,index)=>el===previous[index]);
+      });
+      if(!structuralChange(observer.takeRecords())&&sameSlots&&nodes.every(el=>el.isConnected&&el.shadowRoot===shadowRoots.get(el))){reusedWalks++;return {nodes,truncated};}
+      invalidateWalk();
+    }
     const nodes=[],seen=new Set(),stack=[...root.children].reverse();let scanned=0;
+    treeWalks++;
     while(stack.length&&scanned++<20000){const el=stack.pop();if(seen.has(el)||overlayNode(el))continue;seen.add(el);nodes.push(el);const assigned=el.localName==='slot'?el.assignedElements({flatten:true}):[];stack.push(...[...(assigned.length?assigned:el.shadowRoot?.children||el.children)].reverse());}
-    return {nodes,truncated:!!stack.length};
+    const truncated=!!stack.length;
+    if(root===document&&!truncated){
+      const shadowRoots=new Map(nodes.map(el=>[el,el.shadowRoot]));
+      const slots=new Map(nodes.filter(el=>el.localName==='slot').map(el=>[el,el.assignedElements({flatten:true})]));
+      const observer=new MutationObserver(records=>{if(documentWalk?.observer===observer&&structuralChange(records))invalidateWalk();});
+      const options={subtree:true,childList:true,attributes:true,attributeFilter:['slot','name']};
+      observer.observe(document,options);
+      for(const shadow of shadowRoots.values())if(shadow)observer.observe(shadow,options);
+      documentWalk={nodes,shadowRoots,slots,observer,truncated};
+    }
+    return {nodes,truncated};
   }
   const interactive=el=>el.matches('a[href],button,input:not([type=hidden]),textarea,select,summary,iframe,frame,[contenteditable=true],[onclick],[tabindex]')||['button','link','textbox','searchbox','checkbox','radio','switch','combobox','listbox','option','tab','menuitem','menuitemcheckbox','menuitemradio','slider','spinbutton','treeitem'].includes(role(el));
+  function backgroundClickReason(el){
+    if(window!==window.top||el.getRootNode()!==document)return 'frame-or-shadow-target';
+    if(el.childElementCount||!el.matches('button:not([role]),input[type=button]:not([role])')||(el.form&&el.type!=='button'))return 'nonordinary-target';
+    if(!refs.get(elementRefs.get(el))?.observed)return 'unobserved-target';
+    const hoverChain=new Set(document.querySelectorAll(':hover'));
+    for(let p=el;p;p=p.parentElement){
+      hoverChain.add(p);
+      if(p.matches('[aria-haspopup]:not([aria-haspopup="false"]),[aria-expanded],[aria-controls],[aria-owns],[popover],[popovertarget],[draggable=true],[contenteditable=true],[role=menu],[role=menubar],[role=menuitem],[role=combobox]')||
+        [...p.attributes].some(attr=>/^on(?:mouse|pointer)(?:enter|leave|over|out|move)$/i.test(attr.name)))return 'target-or-ancestor-interaction';
+    }
+    if(!document.hidden)return 'visible';
+    // CSS hover can reveal or move targets elsewhere on the page. For simple
+    // selectors, rule out triggers unrelated to the hovered chain. A hover
+    // inside a functional pseudo-class (for example :has) or an escaped
+    // selector is ambiguous and conservatively requires movement.
+    const decorative=/^(?:color|background(?:-color|-image|-position|-size|-repeat)?|border(?:-(?:top|right|bottom|left))?-color|outline-color|text-decoration(?:-color|-line|-style)?|box-shadow|cursor)$/;
+    const affectsHoverChain=selector=>{
+      if(selector.includes('\\'))return true;
+      let start=0,depth=0,quote='';
+      for(let index=0;index<selector.length;index++){
+        const char=selector[index];
+        if(quote){if(char===quote)quote='';continue;}
+        if(char==='"'||char==="'"){quote=char;continue;}
+        if(char==='('||char==='['){depth++;continue;}
+        if(char===')'||char===']'){depth--;continue;}
+        if(char===','&&depth===0){start=index+1;continue;}
+        if(char!==':'||!/^:hover\b/i.test(selector.slice(index)))continue;
+        if(depth!==0)return true;
+        let prefix=selector.slice(start,index);
+        if(!prefix.trim()||/[\s>+~]$/.test(prefix))prefix+='*';
+        if(prefix.includes('::') || /:(?:before|after|first-line|first-letter)\b/i.test(prefix))return true;
+        // Prefixes can contain complete attribute selectors and functional
+        // pseudo-classes. Only a matching trigger on the old or new hover
+        // chain can affect layout. Do not split commas inside those selectors.
+        try{if([...hoverChain].some(node=>node.matches(prefix)))return true;}catch{return true;}
+      }
+      return false;
+    };
+    const safeRules=rules=>[...rules].every(rule=>{
+      if(rule.selectorText&&/:hover\b/i.test(rule.selectorText)&&(!rule.style||rule.cssRules?.length||[...rule.style].some(property=>!decorative.test(property)))&&affectsHoverChain(rule.selectorText))return false;
+      if(/:hover\b/i.test(rule.start||'')||/:hover\b/i.test(rule.end||''))return false;
+      if(rule.type===CSSRule.IMPORT_RULE){if(!rule.styleSheet)throw Error('unreadable import');return safeRules(rule.styleSheet.cssRules);}
+      return !rule.cssRules||safeRules(rule.cssRules);
+    });
+    try{return [...document.styleSheets,...(document.adoptedStyleSheets||[])].every(sheet=>safeRules(sheet.cssRules))?'ordinary':'css-hover';}
+    catch{return 'unreadable-stylesheet';}
+  }
+  const ordinaryBackgroundClick=el=>backgroundClickReason(el)==='ordinary';
   const placeholder=el=>el.placeholder||el.getAttribute('aria-placeholder')||el.getAttribute('data-placeholder')||'';
   const readValue=el=>String(el.isContentEditable?el.textContent:el.value??'').replace(/\r\n?/g,'\n');
   const measured=el=>el.isContentEditable?readValue(el).replace(/\n/g,''):readValue(el);
@@ -76,21 +162,121 @@ import { notifyVisual } from './overlay-controller.js';
     if(a.ref){const record=refs.get(a.ref),el=record?.el;if(!el?.isConnected||signature(el)!==record.signature)throw Error('STALE_REF：引用已失效或元素含义已改变，请重新 snapshot/find；不要盲目重试原操作。');if(!allowed(el))throw Error('TARGET_HIDDEN：目标已隐藏，请重新 snapshot。');return el;}
     let matches=[];
     if(a.selector)matches=[...document.querySelectorAll(a.selector)];
-    else if(a.role){
-      matches=walk().nodes.filter(el=>role(el)===a.role);
+    else if(a.role||a.name){
+      const walked=walk();
+      if(walked.truncated&&(!a.role||a.guard||a.guardedTarget||['select_text','local_condition'].includes(a.action)))throw Error('CONDITION_SCOPE_TOO_LARGE：无法证明目标唯一。');
+      matches=walked.nodes.filter(el=>a.role?role(el)===a.role:interactive(el));
       if(a.name!==undefined)matches=matches.filter(el=>name(el)===a.name);
     }
     matches=matches.filter(allowed);
     if(matches.length!==1)throw Error(matches.length?'AMBIGUOUS_TARGET：匹配到 '+matches.length+' 个元素。请 snapshot/find，根据 context 选择精确 ref。':'TARGET_NOT_FOUND：没有找到目标元素，请 snapshot/find 后重试。');
     return matches[0];
   }
-  function edit(el,value){
+  // Exact text offsets in one editable block, including text split by inline
+  // marks. Reject ambiguous, hidden, oversized and cross-block matches.
+  function textRange(el, text) {
+    if (!el.isContentEditable || !text || text.length > 20000) throw Error('INVALID_TEXT_RANGE：需要明确的可编辑目标和文本。');
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let content = '';
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (nodes.length >= 1000 || content.length + node.length > 20000) throw Error('TEXT_SCOPE_TOO_LARGE：请缩小编辑目标范围。');
+      if (!node.length) continue;
+      nodes.push({ node, start: content.length, end: content.length + node.length });
+      content += node.data;
+    }
+    const start = content.indexOf(text);
+    if (start < 0) throw Error('TEXT_NOT_FOUND：目标文本已变化。');
+    if (content.indexOf(text, start + 1) >= 0) throw Error('AMBIGUOUS_TEXT：目标文本出现多次。');
+    const end = start + text.length;
+    const parts = nodes.filter(part => part.start < end && part.end > start);
+    const block = node => {
+      let parent = node.parentElement;
+      while (parent !== el && getComputedStyle(parent).display.startsWith('inline')) parent = parent.parentElement;
+      return parent;
+    };
+    const container = block(parts[0].node);
+    if (parts.some(part => block(part.node) !== container || !visible(part.node.parentElement) || !part.node.parentElement.isContentEditable)) throw Error('INVALID_TEXT_RANGE：文本跨段、被隐藏或不可编辑。');
+    const range = document.createRange();
+    range.setStart(parts[0].node, start - parts[0].start);
+    range.setEnd(parts.at(-1).node, end - parts.at(-1).start);
+    return { range, start, parts, container };
+  }
+  function selectedRange(el, text, start) {
+    const selection = getSelection();
+    if (selection.rangeCount !== 1 || selection.toString() !== text) return false;
+    const range = selection.getRangeAt(0);
+    if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return false;
+    const prefix = range.cloneRange();
+    prefix.selectNodeContents(el);
+    prefix.setEnd(range.startContainer, range.startOffset);
+    return prefix.toString().length === start;
+  }
+  const inViewport=el=>{const b=el.getBoundingClientRect();return b.bottom>0&&b.right>0&&b.top<document.documentElement.clientHeight&&b.left<document.documentElement.clientWidth;};
+  function hiddenCondition(condition){
+    let matches=[];
+    if(condition.ref){const record=refs.get(condition.ref),el=record?.el;if(!el?.isConnected||signature(el)!==record.signature)return {satisfied:true,reason:'absent'};matches=[el];}
+    else if(condition.selector)matches=[...document.querySelectorAll(condition.selector)];
+    else{
+      const walked=walk();
+      if(walked.truncated)throw Error('CONDITION_SCOPE_TOO_LARGE：无法证明目标唯一。');
+      matches=walked.nodes.filter(el=>condition.role?role(el)===condition.role:interactive(el));
+      if(condition.name!==undefined)matches=matches.filter(el=>name(el)===condition.name);
+    }
+    const shown=matches.filter(visible);
+    if(shown.length>1)throw Error('AMBIGUOUS_TARGET：匹配到 '+shown.length+' 个元素。');
+    if(!matches.length)return {satisfied:true,reason:'absent'};
+    return {satisfied:shown.length===0,ref:refFor(matches[0]),reason:shown.length?'visible':'hidden'};
+  }
+  function localCondition(condition) {
+    if(condition.state==='hidden')return hiddenCondition(condition);
+    let el;
+    try { el = locate({ ...condition, action: 'local_condition' }); }
+    catch (error) {
+      if (condition.state === 'ready' && /^(TARGET_NOT_FOUND|TARGET_HIDDEN)/.test(error.message)) return { satisfied: false, reason: 'not_visible' };
+      throw error;
+    }
+    const ref = refFor(el);
+    if (states(el).disabled || el.closest('[inert]')) return { satisfied: false, ref, reason: 'disabled' };
+    if (condition.state === 'ready') return { satisfied: true, ref };
+    if (condition.state === 'value') {
+      if (el.type === 'password' || el.type === 'file') throw Error('CONDITION_SENSITIVE_TARGET：不支持密码或文件值核验。');
+      return { satisfied: readValue(el) === condition.text, ref };
+    }
+    if (condition.state === 'text') {
+      // Readable text of one element: the form value for controls, otherwise
+      // the rendered text. Never a whole-page match.
+      const current = 'value' in el && el.type !== 'file' ? readValue(el) : clean(el.innerText ?? el.textContent, 2000);
+      return { satisfied: current === condition.text, ref };
+    }
+    if (condition.state === 'checked') {
+      const current = el.type === 'checkbox' || el.type === 'radio' ? (el.indeterminate ? 'mixed' : el.checked) : el.getAttribute('aria-checked') === 'true';
+      return { satisfied: current === condition.checked, ref };
+    }
+    if (condition.state === 'selectedOption') {
+      if (!(el instanceof HTMLSelectElement)) throw Error('CONDITION_NOT_SELECT：selectedOption 需要下拉框。');
+      return { satisfied: [...el.selectedOptions].some(o => o.value === condition.text || o.label === condition.text || o.text === condition.text), ref };
+    }
+    const { start, parts, container } = textRange(el, condition.text);
+    const selected = selectedRange(el, condition.text, start);
+    const focused = el.getRootNode().activeElement === el;
+    if (condition.state === 'selected') return { satisfied: selected, focused, ref };
+    const values = parts.map(({ node }) => {
+      const css = getComputedStyle(node.parentElement);
+      if (condition.state === 'bold') return Number(css.fontWeight) >= 600 || css.fontWeight === 'bold';
+      if (condition.state === 'italic') return /^(italic|oblique)/.test(css.fontStyle);
+      return getComputedStyle(container).textAlign === 'center';
+    });
+    return { satisfied: values.every(Boolean), mixed: values.some(Boolean) && !values.every(Boolean), selected, focused, ref };
+  }
+  function edit(el,value,expectedModalState){
     if(states(el).disabled||states(el).readOnly)throw Error('TARGET_NOT_EDITABLE：目标输入框不可编辑。');
     el.focus();
+    assertModalState(expectedModalState);
     if(el.isContentEditable)throw Error('NATIVE_INPUT_REQUIRED：富文本必须使用原生输入。');
     const proto=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
     const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
-    if(!setter)throw Error('目标不是文本输入框。');setter.call(el,value);
+    if(!setter)throw Error('目标不是文本输入框。');markMutated();setter.call(el,value);
     el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
     el.dispatchEvent(new Event('change',{bubbles:true}));
   }
@@ -113,6 +299,8 @@ import { notifyVisual } from './overlay-controller.js';
       }
     }
     el.focus();
+    assertModalState(a.expectedModalState);
+    markMutated();
     const expected = replace ? text : value.slice(0, start) + text + value.slice(end);
     if (!el.dispatchEvent(new InputEvent('beforeinput', { ...input, cancelable: true }))) return { expected };
     if (el.isContentEditable) {
@@ -144,11 +332,105 @@ import { notifyVisual } from './overlay-controller.js';
     const options = { key, bubbles: true, composed: true, cancelable: true,
       ctrlKey: parts.includes('Control'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt'), metaKey: parts.includes('Meta') };
     el.focus();
+    markMutated();
     el.dispatchEvent(new KeyboardEvent('keydown', options));
     el.dispatchEvent(new KeyboardEvent('keyup', options));
   }
+  async function waitForReady(a) {
+    const condition = { ref: a.ref, selector: a.selector, role: a.role, name: a.name, state: 'ready' };
+    const first = localCondition(condition);
+    if (first.satisfied) return first;
+    const timeout = Math.min(a.timeout ?? 1000, 3000);
+    if (timeout <= 0) return first;
+    return new Promise((resolve, reject) => {
+      let poll, deadline, done = false;
+      const finish = (value, error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(deadline);
+        clearInterval(poll);
+        observer.disconnect();
+        window.removeEventListener('pagehide', departed);
+        error ? reject(error) : resolve(value);
+      };
+      const check = () => {
+        try { const current = localCondition(condition); if (current.satisfied) finish(current); }
+        catch (error) { finish(null, error); }
+      };
+      const departed = () => finish(null, Error('STALE_TARGET：等待期间页面已跳转。'));
+      const observer = new MutationObserver(records => { if (records.some(record => !insideOverlay(record.target))) check(); });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      for (const el of walk().nodes) if (el.shadowRoot) observer.observe(el.shadowRoot, { subtree: true, childList: true, attributes: true, characterData: true });
+      window.addEventListener('pagehide', departed, { once: true });
+      poll = setInterval(check, 60); // CSS-only or computed-state changes may not mutate the DOM.
+      deadline = setTimeout(() => finish({ satisfied: false }), timeout);
+    });
+  }
+  async function settleObservation(a) {
+    const timeoutMs = Math.max(0, Math.min(420, a.timeout ?? 180));
+    const roots = [document, ...walk().nodes.map(el => el.shadowRoot).filter(Boolean)];
+    return waitForDomQuiet(roots, record => !insideOverlay(record.target) &&
+      !(record.type === 'attributes' && record.attributeName?.startsWith('data-emao-')), {
+      initialMs: a.initialMs ?? timeoutMs, timeoutMs, quietMs: 45,
+    });
+  }
+  function modalState() {
+    return walk().nodes.filter(el => el.matches('dialog[open],[role="dialog"][aria-modal="true"],[role="alertdialog"]') && visible(el)).map(el => {
+      if (!modalIds.has(el)) modalIds.set(el, crypto.randomUUID());
+      return modalIds.get(el);
+    });
+  }
+  // Dispatch boundary. The host uses this to tell a refusal that happened
+  // before anything changed on the page from a failure that may already have
+  // happened. It is only set where the action's own effect starts; scrolling,
+  // focusing and the pointer approach are preparation, not the action.
+  let runDepth = 0;
+  let mutated = false;
+  const markMutated = () => { mutated = true; };
+  function assertModalState(expected) {
+    if (Array.isArray(expected) && modalState().some(id => !expected.includes(id))) throw Error('UNEXPECTED_DIALOG：操作前出现新的模态弹窗，请核对后继续。');
+  }
   async function run(a){
-    if(a.action==='snapshot'||a.action==='find')return snapshot(a);
+    const top = runDepth === 0;
+    if (top) mutated = false;
+    runDepth += 1;
+    try { return await runAction(a); }
+    finally { runDepth -= 1; }
+  }
+  async function runAction(a){
+    if(a.action==='settle_observation')return settleObservation(a);
+    if(a.action==='wait_ready')return waitForReady(a);
+    if(a.action==='modal_state')return modalState();
+    if(a.action==='snapshot'||a.action==='find'){
+      if(a.settleObservation)await settleObservation(a.settleObservation);
+      return snapshot(a);
+    }
+    if(a.action==='check_state')return localCondition(a.condition);
+    if(a.action==='select_text'){
+      const el=locate(a), ref=refFor(el);
+      if(states(el).disabled||states(el).readOnly||el.closest('[inert]'))throw Error('TARGET_NOT_EDITABLE：选区目标不可编辑。');
+      const {container}=textRange(el,a.text);
+      container.scrollIntoView({block:'center',inline:'nearest'});
+      const approach=notifyVisual({...a,visualTarget:visualTarget(el,name(el))},container);
+      if(approach)await approach;
+      if(locate({ref})!==el)throw Error('STALE_REF：选区目标已变化。');
+      const {range,start,container:current}=textRange(el,a.text);
+      if(current!==container)throw Error('STALE_TARGET：选区文本所在段落已替换。');
+      el.focus({preventScroll:true});
+      markMutated();
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+      const verified=selectedRange(el,a.text,start)&&el.getRootNode().activeElement===el;
+      return {stateChangeVerified:verified,selected:verified,ref,length:a.text.length};
+    }
+    if(a.action==='read_target'){
+      const el=locate(a),d=describe(el);
+      const sensitive=d.sensitive===true||['password','file','hidden'].includes(el.type);
+      return {ref:d.ref,role:d.role,name:d.name,type:d.type,visible:d.states.visible,sensitive,disabled:d.states.disabled===true,
+        ...(sensitive?{}:{value:clean(el.isContentEditable?el.textContent:('value' in el?el.value:''),500)}),
+        text:clean(el.innerText||el.textContent,500),
+        checked:el.type==='checkbox'||el.type==='radio'?el.checked:el.getAttribute('aria-checked')==='true',
+        ...(el instanceof HTMLSelectElement&&{selectedOption:[...el.selectedOptions].map(o=>o.label||o.text).slice(0,1)[0]})};
+    }
     if(a.action==='inspect_target'){
       const el=locate(a);
       return {name:name(el),url:location.href,ref:refFor(el)};
@@ -161,27 +443,40 @@ import { notifyVisual } from './overlay-controller.js';
     }
     if(a.action==='frame_release'){const record=frameOperations.get(a.operationId);if(record)record.child.documentElement?.removeAttribute(record.attribute);frameOperations.delete(a.operationId);return {ok:true};}
     if(a.action==='native_prepare'){
-      const action=a.nativeAction,hasTarget=a.ref||a.selector||a.role;
+      assertModalState(a.expectedModalState);
+      const action=a.nativeAction,hasTarget=a.ref||a.selector||a.role||a.name;
       const el=action==='evaluate'?null:hasTarget?locate({...a,action}):action==='press'&&!insideOverlay(document.activeElement)?document.activeElement:null;
       if(action!=='evaluate'&&!el)throw Error('EXPLICIT_TARGET_REQUIRED：请指定输入目标的 ref 或 selector。');
       const before=el?describe(el):null;
       if(before?.states.disabled)throw Error('TARGET_DISABLED：目标处于禁用状态。');
-      if(action==='fill'&&!el.isContentEditable)return {needsNative:false};
+      if(action==='fill'&&!el.isContentEditable){
+        if(a.inlineFill)return {needsNative:false,result:await run({...a,action:'fill',ref:before.ref})};
+        return {needsNative:false};
+      }
       if(['type','insert_text','clear','fill'].includes(action)&&!before.actions.includes(action))throw Error('TARGET_NOT_EDITABLE：目标不是可编辑的文本控件。');
       if(action==='upload'&&el.type!=='file')throw Error('目标不是文件上传框。');
       const originalSignature=el?signature(el):null;
       if(a.approachNative&&a.overlayToken&&visible(el)){
         el.scrollIntoView({block:'center',inline:'nearest'});
-        const approach=notifyVisual({...a,action},el);
+        const approach=notifyVisual({...a,action,visualTarget:visualTarget(el,before.name)},el);
         if(approach){
           await approach;
           if(!el.isConnected||signature(el)!==originalSignature||states(el).disabled)throw Error('STALE_TARGET：原生操作目标已变化。');
         }
       }
+      assertModalState(a.expectedModalState);
       const attribute='data-emao-native-'+crypto.randomUUID().replaceAll('-',''),operationId=crypto.randomUUID();
       document.documentElement.setAttribute(attribute,doc);el?.setAttribute(attribute,operationId);
       nativeOperations.set(operationId,{el,before,attribute,action,signature:originalSignature,insertion:el&&['type','insert_text','fill','clear'].includes(action)?insertionState(el):null});
-      return {needsNative:true,proof:{attribute,operationId,documentId:doc}};
+      return {needsNative:true,proof:{attribute,operationId,documentId:doc,ref:before?.ref},visualTarget:el?visualTarget(el,before.name):''};
+    }
+    if(a.action==='native_validate'){
+      assertModalState(a.expectedModalState);
+      const record=nativeOperations.get(a.operationId),el=record?.el;
+      if(!el?.isConnected||el.getAttribute(record.attribute)!==a.operationId||signature(el)!==record.signature)throw Error('STALE_REF：原生操作目标已变化。');
+      if(!visible(el))throw Error('TARGET_HIDDEN：目标已隐藏。');
+      if(states(el).disabled||el.closest('[inert]'))throw Error('TARGET_DISABLED：目标不可操作。');
+      return {ok:true};
     }
     if(a.action==='native_release'||a.action==='native_finish'){
       const record=nativeOperations.get(a.operationId);if(!record)throw Error('STALE_TARGET：原生操作文档已失效。');
@@ -204,34 +499,36 @@ import { notifyVisual } from './overlay-controller.js';
     }
     if(a.action==='dimensions')return {width:Math.max(innerWidth,document.documentElement.scrollWidth),height:Math.max(innerHeight,document.documentElement.scrollHeight)};
     if(a.action==='exists'){try{return !!locate(a);}catch(e){if(/TARGET_NOT_FOUND|TARGET_HIDDEN|STALE_REF/.test(e.message))return false;throw e;}}
-    if(a.action==='scroll'){scrollBy({left:a.x||0,top:a.y??600,behavior:'instant'});return {ok:true};}
+    if(a.action==='scroll'){markMutated();scrollBy({left:a.x||0,top:a.y??600,behavior:'instant'});return {ok:true};}
     if(!a.domInput&&['press','type','insert_text','clear'].includes(a.action))throw Error('NATIVE_INPUT_REQUIRED：请通过原生浏览器服务执行输入。');
-    const el=a.action==='press'&&!a.ref&&!a.selector&&!a.role?document.activeElement:locate(a);
+    const el=a.action==='press'&&!a.ref&&!a.selector&&!a.role&&!a.name?document.activeElement:locate(a);
     if(!el||insideOverlay(el))throw Error('EXPLICIT_TARGET_REQUIRED：请指定网页内的控件。');
     const before=describe(el);if(before.states.disabled)throw Error('TARGET_DISABLED：目标处于禁用状态。');el.scrollIntoView({block:'center',inline:'nearest'});
-    const approach=notifyVisual(a,el);
+    const approach=notifyVisual({...a,visualTarget:visualTarget(el,before.name)},el);
     if(approach){
       await approach;
       if(!el.isConnected||locate({...a,ref:before.ref})!==el||states(el).disabled)throw Error('STALE_TARGET：页面操作目标已变化。');
     }
+    assertModalState(a.expectedModalState);
     let domEdit;
-    if(a.action==='click'){el.focus();el.click();}
+    if(a.action==='click'){el.focus();assertModalState(a.expectedModalState);markMutated();el.click();}
     else if(a.domInput&&['fill','type','insert_text','clear'].includes(a.action))domEdit=editInFirefox(el,a,before);
-    else if(a.action==='fill')edit(el,a.text||'');
+    else if(a.action==='fill')edit(el,a.text||'',a.expectedModalState);
     else if(a.action==='press')pressInFirefox(el,a.key);
     else if(a.action==='select'){
       if(!(el instanceof HTMLSelectElement))throw Error('目标不是下拉框。');
       const option=[...el.options].find(o=>o.value===a.text||o.label===a.text);if(!option)throw Error('未找到目标选项。');
-      if(option.disabled||option.parentElement?.disabled)throw Error('OPTION_DISABLED：选项不可用。');el.value=option.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+      if(option.disabled||option.parentElement?.disabled)throw Error('OPTION_DISABLED：选项不可用。');markMutated();el.value=option.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
     }else if(a.action==='check'){
-      if(el.type!=='checkbox'&&el.type!=='radio')throw Error('目标不是勾选框。');if(el.type==='radio'&&a.checked===false)throw Error('RADIO_CANNOT_UNCHECK：请选择同组其他单选项。');if(el.checked!==(a.checked??true))el.click();
+      if(el.type!=='checkbox'&&el.type!=='radio')throw Error('目标不是勾选框。');if(el.type==='radio'&&a.checked===false)throw Error('RADIO_CANNOT_UNCHECK：请选择同组其他单选项。');if(el.checked!==(a.checked??true)){markMutated();el.click();}
     }else if(a.action==='hover'){
+      markMutated();
       for(const type of ['pointerover','pointerenter','mouseover','mouseenter']){
         const EventType=a.domInput&&type.startsWith('pointer')?PointerEvent:MouseEvent;
         el.dispatchEvent(new EventType(type,{bubbles:!a.domInput||type.endsWith('over'),pointerType:'mouse'}));
       }
     }else if(a.action==='upload'){
-      if(el.type!=='file')throw Error('目标不是文件上传框。');const data=new DataTransfer();
+      if(el.type!=='file')throw Error('目标不是文件上传框。');markMutated();const data=new DataTransfer();
       for(const f of a.filesData||[]){const bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));data.items.add(new File([bytes],f.name,{type:f.mimeType||'application/octet-stream'}));}
       el.files=data.files;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
     }else throw Error('不支持的页面操作：'+a.action);
@@ -241,6 +538,7 @@ import { notifyVisual } from './overlay-controller.js';
     return {ok:true,action:a.action,...(a.domInput&&{inputSource:'dom'}),outcome:verified===true?'state_verified':'dispatched',stateChangeVerified:verified,writeVerification:a.action==='fill'||domEdit?{expectedCharacters:count(domEdit?.expected??(a.text||'')),actualCharacters:after?count(domEdit?readValue(el):measured(el)):null,matched:verified,targetReplaced:!after}:undefined,verificationFailure:verified===false?{code:after?'WRITE_MISMATCH':'TARGET_REPLACED_DURING_INPUT',reason:after?'当前字段值未达到预期，页面可能拒绝或改写了填写内容。':'填写过程中目标节点被替换，原引用已失效。'}:undefined,target:{ref:before.ref,role:before.role,name:before.name,context:before.context},before,after,businessOutcome:'unverified',next:verified===false?mismatch:'根据 observation 中的页面状态确认结果；异步保存未完成时使用 wait 或 snapshot，不要因没有报错就宣称成功。'};
   }
   function snapshot(a={}){
+    observations++;
     if(a.action==='find'&&!a.query)throw Error('QUERY_REQUIRED：find 需要 query。');
     for(const [id,record] of refs)if(!record.el.isConnected)refs.delete(id);
     const root=a.ref||a.selector||a.role?locate(a):document,walked=walk(root),nodes=root.nodeType===1?[root,...walked.nodes]:walked.nodes,all=nodes.filter(visible);
@@ -249,15 +547,24 @@ import { notifyVisual } from './overlay-controller.js';
     const textMatches=query?all.filter(el=>!interactive(el)&&!el.matches('script,style,noscript')&&clean(el.innerText||el.textContent,4000).toLowerCase().includes(query)&&![...el.children].some(c=>visible(c)&&clean(c.innerText||c.textContent,4000).toLowerCase().includes(query))):[];
     const matched=[...new Set([...semantic,...textMatches])];
     const offset=Math.max(0,Math.floor(a.offset||0)),limit=Math.max(1,Math.min(500,Math.floor(a.limit||150))),maxText=Math.max(0,Math.min(30000,a.maxText??8000));
-    const controls=matched.slice(offset,offset+limit).map(el=>{const d=describe(el),textMatch=textMatches.includes(el);const result={...d,text:textMatch?clean(el.innerText||el.textContent):d.name,disabled:d.states.disabled,...(textMatch?{matchKind:'visible_text',actions:['click','hover']}:{})};if(!a.compact)return result;return {ref:d.ref,role:d.role,name:d.name||undefined,text:textMatch?result.text:undefined,type:d.type,states:Object.fromEntries(Object.entries(d.states).filter(([key,value])=>value!==false||['visible','checked','selected'].includes(key))),value:d.value?.slice(0,120),placeholder:d.placeholder,actions:result.actions,context:d.context.length?d.context.slice(-1):undefined,frameTarget:d.frameTarget,matchKind:result.matchKind};});
-    const structure=all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).slice(0,100).map(el=>({ref:refFor(el),role:role(el),name:name(el)||clean(el.innerText,250),context:context(el)}));
+    const pool=a.viewport===true?matched.filter(inViewport):matched;
+    const controls=pool.slice(offset,offset+limit).map(el=>{const d=describe(el),textMatch=textMatches.includes(el);refs.get(d.ref).observed=d.states.visible;const result={...d,text:textMatch?clean(el.innerText||el.textContent):d.name,disabled:d.states.disabled,...(textMatch?{matchKind:'visible_text',actions:['click','hover']}:{})};if(!a.compact)return result;return {ref:d.ref,role:d.role,name:d.name||undefined,text:textMatch?result.text:undefined,type:d.type,inViewport:d.inViewport,sensitive:d.sensitive===true||undefined,...(el instanceof HTMLSelectElement&&{selectedOption:[...el.selectedOptions].map(o=>o.label||o.text).slice(0,1)[0]}),states:Object.fromEntries(Object.entries(d.states).filter(([key,value])=>value!==false||['visible','checked','selected'].includes(key))),value:d.value?.slice(0,120),placeholder:d.placeholder,actions:result.actions,context:d.context.length?d.context.slice(-1):undefined,frameTarget:d.frameTarget,matchKind:result.matchKind};});
+    const structure=a.compact?undefined:all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).slice(0,100).map(el=>({ref:refFor(el),role:role(el),name:name(el)||clean(el.innerText,250),context:context(el)}));
     const text=(root===document?document.body?.innerText:root.innerText)||'',textLimit=a.compact&&a.maxText===undefined?0:maxText;
+    if(a.sharedContext)return {title:document.title,url:location.href,text:text.slice(0,textLimit),
+      controls:controls.filter(control=>control.states.visible&&control.type!=='password'&&control.type!=='file').map(control=>({
+        ref:control.ref,role:control.role,name:control.name,placeholder:control.placeholder,
+        actions:control.actions.filter(action=>['click','fill','select','check','press'].includes(action)),
+        disabled:control.states.disabled||undefined
+      })),pagination:{offset,limit,total:pool.length,nextOffset:offset+limit<pool.length?offset+limit:null},
+      truncated:walked.truncated||offset+limit<pool.length||text.length>textLimit,...(a.viewport===true&&{viewportApplied:true})};
     return {schemaVersion:2,source:'dom-accessibility',documentId:doc,title:document.title,url:location.href,readyState:document.readyState,
       outputMode:a.compact?'compact':'full',text:query?'':text.slice(0,textLimit),controls,structure:a.compact?undefined:structure,
       alerts:all.filter(el=>['alert','status','alertdialog'].includes(role(el))||el.hasAttribute('aria-live')).slice(0,20).map(el=>({role:role(el)||'live',text:clean(el.innerText,500)})),
-      pagination:{offset,limit,total:matched.length,nextOffset:offset+limit<matched.length?offset+limit:null},
-      truncated:{scan:walked.truncated,controls:offset+limit<matched.length,text:!query&&text.length>textLimit,structure:!a.compact&&all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).length>100},
+      pagination:{offset,limit,total:pool.length,nextOffset:offset+limit<pool.length?offset+limit:null},
+      ...(a.viewport===true&&{viewportApplied:true}),
+      truncated:{scan:walked.truncated,controls:offset+limit<pool.length,text:!query&&text.length>textLimit,structure:!a.compact&&all.filter(el=>groups.has(role(el))||['heading','alert','status','columnheader','rowheader'].includes(role(el))).length>100},
       limitations:['DOM 语义近似，不是浏览器完整无障碍树；无标签控件不会推测名称。','支持开放 Shadow DOM；iframe 用 frames 的 frameId 单独读取；封闭 Shadow DOM、Canvas 需截图或原有工具。']};
   }
-  globalThis.__EMAO_PAGE_TOOLS__={run,notifyVisual,hit:(x,y)=>document.elementsFromPoint(x,y).find(el=>!insideOverlay(el))};
+  globalThis.__EMAO_PAGE_TOOLS__={run,mutated:()=>mutated,notifyVisual,selectionTarget:(el,text)=>textRange(el,text).container,ordinaryBackgroundClick,backgroundClickReason,scanStats:()=>({treeWalks,reusedWalks,observations}),hit:(x,y)=>document.elementsFromPoint(x,y).find(el=>!insideOverlay(el))};
 })();

@@ -65,20 +65,28 @@ function translator(messages) {
 
 // adapters/shared/settings.js
 var groupColors = ["cyan", "blue", "purple", "orange", "green", "pink", "yellow", "red", "grey"];
+var trajectoryValues = ["full", "reduced", "off"];
+var legacySettingKeys = ["overlay", "pointerMotion", "showPresenceBar"];
+var trajectoryNoticeKey = "trajectoryNotice";
 var defaults = {
   autoGroup: true,
   defaultNewTabFront: false,
-  overlay: true,
   hideOverlayOnScreenshot: true,
   groupPrefix: "AI",
   groupColor: "auto",
-  pointerMotion: "smooth",
-  showPresenceBar: true,
+  trajectory: "full",
   reuseTaskPage: true,
   taskIdleMinutes: 15
 };
 function defaultSettings(adapter) {
-  return { ...defaults, overlay: adapter !== "camoufox" };
+  const trajectory = adapter === "camoufox" ? "off" : "full";
+  return { ...defaults, trajectory, overlay: trajectory !== "off", trajectoryExplicit: false };
+}
+function migrateTrajectory(stored, fallback) {
+  if (stored.overlay === false) return "off";
+  if (stored.showPresenceBar === false) return "off";
+  if (stored.pointerMotion === "off") return "reduced";
+  return fallback;
 }
 function normalizeSetting(key, value, fallback = defaults[key]) {
   switch (key) {
@@ -86,8 +94,8 @@ function normalizeSetting(key, value, fallback = defaults[key]) {
       return typeof value === "string" ? Array.from(value.trim()).slice(0, 12).join("").trimEnd() || fallback : fallback;
     case "groupColor":
       return value === "auto" || groupColors.includes(value) ? value : fallback;
-    case "pointerMotion":
-      return ["smooth", "snappy", "off"].includes(value) ? value : fallback;
+    case "trajectory":
+      return trajectoryValues.includes(value) ? value : fallback;
     case "taskIdleMinutes":
       return [5, 15, 30, 60].includes(value) ? value : fallback;
     default:
@@ -96,21 +104,40 @@ function normalizeSetting(key, value, fallback = defaults[key]) {
 }
 var settingsChanged = (changes, area) => area === "local" && Object.keys(defaults).some((key) => changes[key] && changes[key].oldValue !== changes[key].newValue);
 function createSettingsStore(api, adapter) {
-  const recommendations = defaultSettings(adapter), keys = Object.keys(recommendations), storage = api.storage.local;
+  const recommendations = defaultSettings(adapter), keys = Object.keys(defaults), storage = api.storage.local;
   const normalize = (key, value) => normalizeSetting(key, value, recommendations[key]);
   const read = async () => {
-    const stored = await storage.get(keys);
-    return Object.fromEntries(keys.map((key) => [key, normalize(key, stored[key])]));
+    const stored = await storage.get([...keys, ...legacySettingKeys, trajectoryNoticeKey]);
+    let trajectory = stored.trajectory;
+    let trajectoryExplicit = trajectoryValues.includes(trajectory);
+    let notice = typeof stored[trajectoryNoticeKey] === "string" ? stored[trajectoryNoticeKey] : void 0;
+    if (!trajectoryExplicit) {
+      const legacy = legacySettingKeys.some((key) => stored[key] !== void 0);
+      trajectory = migrateTrajectory(stored, recommendations.trajectory);
+      if (legacy) {
+        const retired = stored.pointerMotion === "snappy" && trajectory === recommendations.trajectory;
+        await storage.set({ trajectory, ...retired && { [trajectoryNoticeKey]: "snappy" } });
+        await storage.remove(legacySettingKeys);
+        trajectoryExplicit = true;
+        if (retired) notice = "snappy";
+      }
+    }
+    const settings = Object.fromEntries(keys.map((key) => [key, normalize(key, key === "trajectory" ? trajectory : stored[key])]));
+    return { ...settings, overlay: settings.trajectory !== "off", trajectoryExplicit, ...notice && { trajectoryNotice: notice } };
   };
   let pending = Promise.resolve();
   function handleMessage(message, sender) {
-    if (!["setSettings", "resetSettings"].includes(message?.type) || sender.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) return;
+    if (!["setSettings", "resetSettings", "dismissTrajectoryNotice"].includes(message?.type) || sender.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) return;
     const write = pending.then(async () => {
-      if (message.type === "resetSettings") await storage.remove(keys);
+      if (message.type === "resetSettings") await storage.remove([...keys, ...legacySettingKeys, trajectoryNoticeKey]);
+      else if (message.type === "dismissTrajectoryNotice") await storage.remove(trajectoryNoticeKey);
       else {
         const patch = message.settings;
         if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw Error("\u8BBE\u7F6E\u683C\u5F0F\u65E0\u6548\u3002");
+        const legacy = Object.keys(patch).filter((key) => legacySettingKeys.includes(key));
+        if (legacy.length) throw Error(`\u8BBE\u7F6E\u9879\u5DF2\u5408\u5E76\u4E3A\u201C\u64CD\u4F5C\u8F68\u8FF9\u201D\uFF1A${legacy.join("\u3001")} \u4E0D\u518D\u5355\u72EC\u4FDD\u5B58\u3002`);
         await storage.set(Object.fromEntries(keys.filter((key) => Object.hasOwn(patch, key)).map((key) => [key, normalize(key, patch[key])])));
+        if (Object.hasOwn(patch, "trajectory")) await storage.remove(trajectoryNoticeKey);
       }
       return { settings: await read() };
     });
@@ -1035,6 +1062,11 @@ var en_default = {
   "\u66F4\u65B0\u914D\u7F6E\u5931\u8D25\uFF1A": "Could not update settings: ",
   "\u4EFB\u52A1\u64CD\u4F5C\u5931\u8D25\uFF1A{0}": "Task action failed: {0}",
   "\u672C\u673A Agent \u8FDE\u63A5\u4E2D\u65AD\uFF0C\u6B63\u5728\u91CD\u65B0\u8FDE\u63A5\u3002": "Lost connection to the local agent. Reconnecting.",
+  "\u672C\u673A\u670D\u52A1\u5C1A\u672A\u5C31\u7EEA\uFF0C\u6B63\u5728\u81EA\u52A8\u91CD\u8BD5\u3002": "The local service is not ready yet. Retrying automatically.",
+  "\u65E7\u7248\u300C\u654F\u6377\u300D\u6307\u9488\u5DF2\u5E76\u5165\u300C\u64CD\u4F5C\u8F68\u8FF9\u300D\uFF0C\u53EF\u5728\u8FD9\u91CC\u91CD\u65B0\u9009\u62E9\u3002": "The retired quick pointer style is now part of Action trajectory. Pick a new option here.",
+  "\u77E5\u9053\u4E86": "Got it",
+  "\u672C\u673A\u670D\u52A1\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u7B49\u5F85\u6062\u590D\u3002": "The local service connection dropped. Waiting for it to come back.",
+  "\u672C\u673A\u670D\u52A1\u4ECD\u672A\u8FDE\u63A5\uFF1A{0}": "The local service is still not connected: {0}",
   "\u91CD\u65B0\u8FDE\u63A5\u5931\u8D25\uFF1A": "Could not reconnect: ",
   "\u6B63\u5728\u505C\u6B62": "Stopping",
   "\u6B63\u5728\u8FDE\u63A5 Agent\u2026": "Connecting to agent\u2026",
@@ -1053,7 +1085,13 @@ var en_default = {
   "\u8FDE\u63A5\u672C\u673A\u670D\u52A1\u5931\u8D25\uFF1A": "Could not connect to the local service: ",
   "\u4FA7\u680F\u521D\u59CB\u5316\u5931\u8D25\uFF1A{0}": "Sidebar initialization failed: {0}",
   "{0}\u5F53\u524D{1}\uFF0C\u5207\u6362\u81F3{2}": "{0}Currently {1}. Switch to {2}",
-  "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. "
+  "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C": "Following browser theme. ",
+  "\u5B8C\u6574\u52A8\u753B": "Full animation",
+  "\u51CF\u5C11\u52A8\u753B": "Reduced animation",
+  "\u5173\u95ED\u8F68\u8FF9\u52A8\u753B": "Turn off trajectory animation",
+  "\u865A\u62DF\u9F20\u6807\u3001\u610F\u56FE\u6C14\u6CE1\u4E0E\u843D\u70B9\u53CD\u9988\u7684\u663E\u793A\u65B9\u5F0F\u3002\u5173\u95ED\u540E\u4ECD\u4FDD\u7559\u505C\u6B62\u952E\u548C\u5FC5\u8981\u7684\u786E\u8BA4\u63D0\u793A\u3002": "How the virtual pointer, intent bubble and landing feedback are shown. The stop key and required prompts stay in every option.",
+  "\u6B63\u5728\u6838\u5BF9": "Verifying result",
+  "\u672A\u80FD\u786E\u8BA4": "Could not confirm"
 };
 
 // adapters/shared/i18n.js
@@ -1061,8 +1099,8 @@ var { tr, watchLanguage } = translator(en_default);
 
 // adapters/shared/agent-options.js
 async function warmupPreferences(storage) {
-  const { emaoDefaultAgent, emaoDisabledAgents } = await storage.get(["emaoDefaultAgent", "emaoDisabledAgents"]);
-  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents };
+  const { emaoDefaultAgent, emaoDisabledAgents, emaoDefaults } = await storage.get(["emaoDefaultAgent", "emaoDisabledAgents", "emaoDefaults"]);
+  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents, defaultsByAgent: emaoDefaults };
 }
 
 // adapters/shared/workspace-tabs.js
@@ -1535,20 +1573,26 @@ var pauseMessage = "emao_overlay_pause";
 function createOverlayController(api, adapter) {
   const chrome = typeof api.tabs.executeScript !== "function";
   const states = /* @__PURE__ */ new Map();
-  const defaultEnabled = defaultSettings(adapter).overlay;
-  async function command(tabId, frameId, message, inject = false, signal) {
-    if (signal?.aborted) return;
+  const preferencesOf = (settings) => ({ trajectory: settings?.trajectory ?? "full", trajectoryExplicit: settings?.trajectoryExplicit === true });
+  async function command(tabId, frameId, message, inject = false, signal, generation) {
+    const cancelled = () => signal?.aborted || generation !== void 0 && states.get(tabId)?.generation !== generation;
+    if (cancelled()) return false;
     const send = () => api.tabs.sendMessage(tabId, { emaoOverlay: message }, { frameId });
-    if (await send().catch(() => false) || !inject || signal?.aborted) return;
+    try {
+      return await send();
+    } catch {
+    }
+    if (!inject || cancelled()) return !cancelled();
     try {
       if (chrome) {
         await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ["overlay.js"] });
       } else {
         await api.tabs.executeScript(tabId, { frameId, matchAboutBlank: true, file: "overlay.js" });
       }
-      if (!signal?.aborted) await send();
+      if (!cancelled()) return await send();
     } catch {
     }
+    return !cancelled();
   }
   function forTab(tabId) {
     if (!states.has(tabId)) states.set(tabId, { queue: Promise.resolve(), frame: 0, generation: 0 });
@@ -1575,28 +1619,39 @@ function createOverlayController(api, adapter) {
     const tabs = await api.tabs.query({});
     await Promise.all(tabs.map(({ id }) => disable(id)));
   }
-  api.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.overlay && changes.overlay.oldValue !== changes.overlay.newValue && !normalizeSetting("overlay", changes.overlay.newValue, defaultEnabled)) void disableAll().catch(() => {
-    });
-  });
+  async function pauseAll() {
+    await Promise.all([...states].map(async ([tabId, state]) => {
+      state.current = void 0;
+      state.generation++;
+      await command(tabId, state.frame, { type: "pause" });
+    }));
+  }
+  async function confirmation(tabId, settings, status = "confirmation") {
+    const state = forTab(tabId);
+    const generation = state.generation;
+    await enqueue(state, () => command(tabId, state.frame, { type: "status", status, preferences: preferencesOf(settings) }, status !== "clear", void 0, generation));
+  }
   api.tabs.onRemoved.addListener((tabId) => states.delete(tabId));
+  api.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+    const state = states.get(tabId);
+    if (!state || frameId !== 0 && frameId !== state.frame) return;
+    state.current = void 0;
+    state.generation++;
+    state.frame = 0;
+  });
   function draw(tabId, state, current, frame, visual) {
     const { action, double, dx, dy, preferences, signal, token } = current;
     const generation = state.generation;
     const drawn = enqueue(state, async () => {
-      if (state.generation !== generation || signal?.aborted) return;
+      if (state.generation !== generation || signal?.aborted) return false;
       if (state.frame !== frame) {
         await command(tabId, state.frame, { type: "mute" });
         state.frame = frame;
       }
-      if (current.deferPresence && !current.began) {
-        current.began = true;
-        await command(tabId, 0, { type: "begin", token, point: frame === 0 ? visual.point : void 0, preferences }, true, signal);
-        if (current.ended) await command(tabId, 0, { type: "end", token });
-      }
-      await command(tabId, frame, { type: "draw", ...visual, token, action, double, dx, dy, preferences }, true, signal);
+      current.frames.add(frame);
+      return command(tabId, frame, { type: "draw", ...visual, token, action, double, dx, dy, preferences, pointer: current.pointer, continuousClick: current.continuousClick }, true, signal, generation);
     });
-    if (!visual.wait || !signal) return drawn.then(() => !signal?.aborted);
+    if (!visual.wait || !signal) return drawn.then((result) => result !== false && !signal?.aborted);
     let cancel;
     const cancelled = new Promise((resolve) => {
       cancel = () => {
@@ -1606,7 +1661,7 @@ function createOverlayController(api, adapter) {
       signal.addEventListener("abort", cancel, { once: true });
     });
     if (signal.aborted) cancel();
-    return Promise.race([drawn.then(() => !signal.aborted), cancelled]).finally(() => signal.removeEventListener("abort", cancel));
+    return Promise.race([drawn.then((result) => result !== false && !signal.aborted), cancelled]).finally(() => signal.removeEventListener("abort", cancel));
   }
   function handleMessage(message, sender, pause) {
     if (sender.id !== api.runtime.id || !sender.tab) return;
@@ -1616,14 +1671,12 @@ function createOverlayController(api, adapter) {
     if (!current || current.token !== message.token || current.signal?.aborted) return Promise.resolve(false);
     const { point, box, top } = message;
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    const ready = draw(tabId, state, current, top ? 0 : sender.frameId ?? 0, { point, box, wait: message.wait === true });
+    const ready = draw(tabId, state, current, top ? 0 : sender.frameId ?? 0, { point, box, target: message.target, wait: message.wait === true });
     if (message.wait) return ready;
     void ready.catch(() => {
     });
   }
-  async function run(tabId, args, settings, work, signal) {
-    const enabled = args.overlay ?? settings.overlay;
-    if (!enabled && (args.overlay === false || args.action !== "screenshot" && states.get(tabId)?.current)) await disable(tabId);
+  async function run(tabId, args, settings, work, signal, continuousClick = false) {
     if (args.action === "screenshot") {
       if (args.showOverlay ?? !settings.hideOverlayOnScreenshot) {
         await states.get(tabId)?.queue;
@@ -1639,52 +1692,84 @@ function createOverlayController(api, adapter) {
         }
       });
     }
-    if (!enabled || !groupedActions.has(args.action)) return work(args);
+    const tier = settings?.trajectory ?? "full";
+    const mutating = groupedActions.has(args.action) || args.action === "wait" || args.action === "select_text";
+    const pointer = args.overlay !== false && tier !== "off" && settings?.overlay !== false;
+    const stop = mutating;
+    if (!pointer && !stop) {
+      if (args.overlay === false || states.get(tabId)?.current) await disable(tabId);
+      return work(args);
+    }
     const state = forTab(tabId), token = crypto.randomUUID();
     const { action, ref, selector, role, x, y, x2, y2, dx, dy, double } = args;
     const deferPresence = chrome && ["click", "hover", "download", "wheel", "drag"].includes(action);
-    const preferences = { pointerMotion: settings.pointerMotion, showPresenceBar: settings.showPresenceBar };
-    const current = { token, action, double, dx: action === "scroll" ? x : dx, dy: action === "scroll" ? y ?? 600 : dy, deferPresence, preferences, signal };
+    const preferences = { ...preferencesOf(settings), pointer };
+    const current = { token, action, double, dx: action === "scroll" ? x : dx, dy: action === "scroll" ? y ?? 600 : dy, preferences, pointer, signal, continuousClick, frames: /* @__PURE__ */ new Set() };
     const generation = state.generation;
     state.current = current;
-    if (!deferPresence) enqueue(state, () => state.generation === generation && command(tabId, 0, { type: "begin", token, preferences }, true));
+    if (!deferPresence) enqueue(state, () => {
+      if (state.generation !== generation || signal?.aborted) return;
+      current.frames.add(state.frame);
+      return command(tabId, state.frame, { type: "begin", token, action, dx: current.dx, dy: current.dy, preferences, pointer }, true, signal, generation);
+    });
     const drag = chrome && action === "drag" && [x, y, x2, y2].every(Number.isFinite);
     const click = chrome && action === "click" && !ref && !selector && !role && [x, y].every(Number.isFinite);
     let visual;
     if (drag || click) visual = { point: { x, y }, approach: drag };
     if (action === "wheel") visual = { point: { x: x ?? 100, y: y ?? 100 } };
     if (action === "scroll") visual = {};
-    const end = () => {
+    const end = (outcome) => {
       if (current.ended) return;
       current.ended = true;
-      enqueue(state, () => command(tabId, 0, { type: "end", token }));
+      enqueue(state, () => Promise.all([...current.frames].map((frame) => command(tabId, frame, { type: "end", token, outcome }))));
     };
-    signal?.addEventListener("abort", end, { once: true });
+    const abort = () => end("cancelled");
+    signal?.addEventListener("abort", abort, { once: true });
     try {
       if (visual) {
-        if ((drag || click) && settings.pointerMotion !== "off") visual.wait = (await api.tabs.get(tabId)).active;
+        if (drag || click || action === "wheel") visual.wait = (await api.tabs.get(tabId)).active;
         const ready = draw(tabId, state, current, 0, visual);
-        if (visual.wait) await ready;
+        if (visual.wait && !await ready) throw Error("\u64CD\u4F5C\u5DF2\u53D6\u6D88\u3002");
         else void ready.catch(() => {
         });
       }
       signal?.throwIfAborted();
-      const onDragStart = drag ? (duration) => {
-        void draw(tabId, state, current, 0, { from: { x, y }, point: { x: x2, y: y2 }, duration }).catch(() => {
-        });
-      } : void 0;
-      return await work({ ...args, overlayToken: token, overlayMotion: settings.pointerMotion }, onDragStart);
+      const result = await work({ ...args, overlayToken: token, overlayMotion: tier });
+      const outcome = signal?.aborted ? "cancelled" : result?.stateChangeVerified === false || result?.timeout || result?.unexpectedNavigation ? "failed" : result?.stateChangeVerified === true ? "verified" : action === "wait" ? "ready" : ["snapshot", "find"].includes(action) ? "observed" : "dispatched";
+      end(outcome);
+      return result;
     } finally {
-      signal?.removeEventListener("abort", end);
-      end();
+      signal?.removeEventListener("abort", abort);
+      end(signal?.aborted ? "cancelled" : "failed");
+      if (state.current === current) state.current = void 0;
     }
   }
-  return { run, handleMessage, disableAll };
+  return { run, handleMessage, disableAll, pauseAll, confirmation };
+}
+
+// adapters/shared/input-safety.js
+function createHoverListenerCache() {
+  const tabs = /* @__PURE__ */ new Map();
+  const key = (revision, proof, needsMove) => JSON.stringify([revision, proof.documentId, proof.ref || proof.operationId, needsMove]);
+  return {
+    get(tabId, revision, proof, needsMove) {
+      const entry = tabs.get(tabId);
+      if (entry?.key === key(revision, proof, needsMove)) return entry.reason;
+    },
+    remember(tabId, revision, proof, needsMove, reason) {
+      if (reason === "hover-listener") tabs.set(tabId, { key: key(revision, proof, needsMove), reason });
+      else tabs.delete(tabId);
+    },
+    invalidate(tabId) {
+      tabs.delete(tabId);
+    }
+  };
 }
 
 // adapters/shared/extension-tools.js
 var { tr: tr2, watchLanguage: watchLanguage2 } = translator(background_en_default);
 export {
+  createHoverListenerCache,
   createOverlayController,
   createSettingsStore,
   createTabGroups,

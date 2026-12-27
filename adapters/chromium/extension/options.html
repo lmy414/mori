@@ -283,13 +283,22 @@
 
           <div class="card-head sub"><h3>操作反馈</h3></div>
           <div class="rows">
-            <label class="row" for="overlay">
-              <span class="row-text">
-                <span class="row-title">虚拟鼠标与操作轨迹</span>
-                <span class="row-sub">在页面上显示 Agent 的指针位置和移动过程。</span>
+            <div class="row">
+              <span id="trajectoryLabel" class="row-text">
+                <span class="row-title">操作轨迹</span>
+                <span class="row-sub">虚拟鼠标、意图气泡与落点反馈的显示方式。关闭后仍保留停止键和必要的确认提示。</span>
               </span>
-              <span class="switch"><input id="overlay" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
-            </label>
+              <div id="trajectory" class="segments" style="--size:3" role="radiogroup" aria-labelledby="trajectoryLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="trajectory" value="full" checked><span>完整动画</span></label>
+                <label><input type="radio" name="trajectory" value="reduced"><span>减少动画</span></label>
+                <label><input type="radio" name="trajectory" value="off"><span>关闭轨迹动画</span></label>
+              </div>
+            </div>
+            <p id="trajectoryNotice" class="hint" role="status" hidden>
+              <span>旧版「敏捷」指针已并入「操作轨迹」，可在这里重新选择。</span>
+              <button id="trajectoryNoticeDismiss" class="button small" type="button">知道了</button>
+            </p>
             <label class="row" for="hideOverlayOnScreenshot">
               <span class="row-text">
                 <span class="row-title">截图时隐藏覆层</span>
@@ -297,25 +306,6 @@
               </span>
               <span class="switch"><input id="hideOverlayOnScreenshot" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
             </label>
-            <label class="row" for="showPresenceBar">
-              <span class="row-text">
-                <span class="row-title">页面操作状态条</span>
-                <span class="row-sub">在页面上方提示 Agent 正在操作。</span>
-              </span>
-              <span class="switch"><input id="showPresenceBar" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
-            </label>
-            <div class="row">
-              <span id="motionLabel" class="row-text">
-                <span class="row-title">指针动效风格</span>
-                <span class="row-sub">虚拟鼠标移动时的动画效果。</span>
-              </span>
-              <div class="segments" style="--size:3" role="radiogroup" aria-labelledby="motionLabel">
-                <span class="segment-pill" aria-hidden="true"></span>
-                <label><input type="radio" name="pointerMotion" value="smooth" checked><span>流畅</span></label>
-                <label><input type="radio" name="pointerMotion" value="snappy"><span>敏捷</span></label>
-                <label><input type="radio" name="pointerMotion" value="off"><span>无动画</span></label>
-              </div>
-            </div>
           </div>
 
           <div class="reset-row">

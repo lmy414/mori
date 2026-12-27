@@ -5,8 +5,8 @@ export function enabledAgents(agents, disabledIds) {
 }
 
 export async function warmupPreferences(storage) {
-  const { emaoDefaultAgent, emaoDisabledAgents } = await storage.get(['emaoDefaultAgent', 'emaoDisabledAgents']);
-  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents };
+  const { emaoDefaultAgent, emaoDisabledAgents, emaoDefaults } = await storage.get(['emaoDefaultAgent', 'emaoDisabledAgents', 'emaoDefaults']);
+  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents, defaultsByAgent: emaoDefaults };
 }
 
 // The sidebar and the settings page must resolve the same ACP option, including

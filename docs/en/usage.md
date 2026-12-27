@@ -88,7 +88,9 @@ Use `batch` for 1 to 20 steps on one browser. A stable `taskId` links multiple c
 }
 ```
 
-Steps inherit the current `pageId` and known `revision`. On failure or confirmation, inspect `completed`, `stopped` and `observation`. After approval, retry only the pending click and submit the remaining steps separately. Finish with `task_end` and list result pages in `keepPageIds`.
+Steps inherit the current `pageId` and known `revision`. Submit known targets and their sequence together. When the Chromium extension and local service both support batch optimization, Mori automatically skips intermediate feedback scans while validating each target and returns the latest `observation` at the end. Explicit `snapshot` and `find` still run. For an asynchronous menu, batch `click`, `wait` with an exact `role` and `name`, then `click`. Reuse valid observations for the next decision.
+
+On failure, unexpected navigation or confirmation, inspect `completed`, `stopped` and `observation`. An unavailable current observation is `null` and requires a fresh read. After approval, retry only the pending click and submit the remaining steps separately. If input was dispatched or its outcome is uncertain, check the page before continuing and never replay it. Finish with `task_end` and list result pages in `keepPageIds`.
 
 ## Action Reference
 

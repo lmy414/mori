@@ -17,8 +17,21 @@ const prompt = text => [{ type: 'text', text }];
 test('preheat, discovery and first conversation share one handshake but separate conversations never share MCP bindings', async t => {
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-preheat-'));
   let starts = 0;
+  const children = [];
   const service = createAgentSessions({ stateDir, emit() {}, registry: async () => [{ id: 'test', command: process.execPath,
-    args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] }], connect: options => { starts++; return connectAgent(options); } });
+    args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] }], connect: async options => {
+    starts++;
+    const agent = await connectAgent(options);
+    const record = { pid: agent.pid, requests: [] };
+    children.push(record);
+    const newSession = agent.newSession;
+    agent.newSession = async params => {
+      const result = await newSession(params);
+      record.requests.push({ params, nativeId: result.sessionId });
+      return result;
+    };
+    return agent;
+  } });
   t.after(async () => { await service.close(); await fs.rm(stateDir, { recursive: true, force: true }); });
   const config = { agentId: 'test', browserId: 'chromium:test' };
   await service.request('warm', { ...config, disabledAgents: ['test'] });
@@ -26,10 +39,17 @@ test('preheat, discovery and first conversation share one handshake but separate
   await Promise.all([service.request('warm', config), service.request('warm', config)]);
   assert.deepEqual((await service.request('sessions', config)).sessions, []);
   const first = await service.request('new', config);
-  assert.equal(starts, 1);
+  assert.equal(service.stats().activeAgentPids[0], children[0].pid);
+  assert.equal(first.nativeId, children[0].requests[0].nativeId);
+  assert.equal(children[0].requests.length, 1);
   const second = await service.request('new', config);
-  assert.equal(starts, 2);
   assert.notEqual(first.sessionId, second.sessionId);
+  assert.notEqual(first.nativeId, second.nativeId);
+  for (const session of [first, second]) {
+    const creation = children.flatMap(child => child.requests).find(request => request.nativeId === session.nativeId);
+    const injected = creation.params.mcpServers.find(server => server.name === 'emao-browser');
+    assert.equal(injected.env.find(entry => entry.name === 'EMAO_AGENT_SESSION_ID').value, session.sessionId);
+  }
 });
 
 test('local preview survives restart without agent, hides page payload and supports local deletion', async t => {

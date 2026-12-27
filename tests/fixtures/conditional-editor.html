@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>本地富文本排版验证</title>
+<style>
+  body { margin: 24px auto; max-width: 880px; font: 16px/1.55 system-ui, sans-serif; }
+  #toolbar { position: sticky; top: 0; background: white; padding: 8px; border-bottom: 1px solid #ddd; }
+  button { padding: 8px 14px; margin-right: 12px; }
+  #editor { padding: 18px; border: 1px solid #bbb; min-height: 460px; }
+  #editor > p { margin: 0 0 12px; text-align: justify; }
+  #editor > p[align="center"] { text-align: center; }
+  #menu { display: inline-block; }
+  #menu[hidden] { display: none; }
+</style>
+<h1 id="title">Mori 排版测试·勿发布</h1>
+<div id="toolbar">
+  <button id="align" type="button" aria-haspopup="true">对齐</button>
+  <div id="menu" hidden><button id="center" type="button">居中</button></div>
+  <button id="generate" type="button">Generate</button>
+  <button id="replace" type="button">替换目标</button>
+</div>
+<div id="editor" role="textbox" aria-label="正文" contenteditable="true"></div>
+<div id="unrelated" aria-live="polite"></div>
+<script>
+  const editor = document.querySelector('#editor'), menu = document.querySelector('#menu');
+  let original = [], mode = 'normal', delay = 0, timer, events = [], visibility = [];
+  let selection;
+  document.addEventListener('selectionchange', () => {
+    const s = getSelection();
+    if (s.rangeCount && editor.contains(s.anchorNode) && editor.contains(s.focusNode)) selection = s.getRangeAt(0).cloneRange();
+  });
+  function log(action, event) { events.push({ action, t: performance.now(), trusted: event?.isTrusted ?? null, hidden: document.hidden }); }
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey && ['b','i'].includes(event.key.toLowerCase())) log(event.key.toLowerCase(), event);
+  });
+  document.addEventListener('visibilitychange', () => visibility.push({ t: performance.now(), hidden: document.hidden }));
+  function chooseCenter(event) {
+    log('center', event);
+    if (selection) {
+      editor.focus();
+      const s = getSelection(); s.removeAllRanges(); s.addRange(selection);
+      document.execCommand('justifyCenter');
+    }
+    menu.hidden = true;
+  }
+  function makeCenter() {
+    const button = document.createElement('button'); button.type = 'button'; button.id = 'center'; button.textContent = '居中';
+    button.addEventListener('click', chooseCenter); return button;
+  }
+  document.querySelector('#align').addEventListener('click', event => {
+    log('align', event);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      menu.hidden = false; log('menu-ready');
+      if (mode === 'drift') {
+        editor.focus(); const r = document.createRange(); r.selectNodeContents(editor.children[0]);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r); selection = r.cloneRange();
+      }
+      if (mode === 'duplicate') menu.append(makeCenter());
+      if (mode === 'unrelated') document.querySelector('#unrelated').textContent = '动态提示';
+      if (mode === 'replace') {
+        const target = menu.querySelector('#center');
+        target.addEventListener('focus', () => target.replaceWith(makeCenter()), { once: true });
+      }
+    }, delay);
+  });
+  document.querySelector('#generate').addEventListener('click', event => log('generate', event));
+  document.querySelector('#replace').addEventListener('click', event => log('replace', event));
+  window.resetEditor = (paragraphs, options = {}) => {
+    clearTimeout(timer); mode = options.mode || 'normal'; delay = options.delay || 0; original = paragraphs;
+    menu.replaceChildren(makeCenter()); menu.hidden = true; selection = undefined;
+    getSelection().removeAllRanges(); events = []; visibility = [{ t: performance.now(), hidden: document.hidden }]; document.querySelector('#unrelated').textContent = '';
+    editor.replaceChildren(...paragraphs.map((text, index) => {
+      const p = document.createElement('p');
+      if (options.partial && index === 1) { const b = document.createElement('strong'); b.textContent = text; p.append(b); }
+      else p.textContent = text;
+      return p;
+    }));
+    return { hidden: document.hidden, timeOrigin: performance.timeOrigin, at: performance.now() };
+  };
+  window.verifyEditor = () => {
+    const blocks = [...editor.children].map((b, i) => {
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); const styles = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.length) styles.push(getComputedStyle(n.parentElement));
+      return { i, textMatches: b.textContent === original[i], length: b.textContent.length,
+        bold: styles.length > 0 && styles.every(s => Number(s.fontWeight) >= 600), italic: styles.length > 0 && styles.every(s => s.fontStyle === 'italic'), center: getComputedStyle(b).textAlign === 'center' };
+    });
+    const titleMatches = document.querySelector('#title').textContent === 'Mori 排版测试·勿发布';
+    return { titleMatches, blocks, hidden: document.hidden, timeOrigin: performance.timeOrigin, at: performance.now(), events: [...events], visibility: [...visibility],
+      exact: titleMatches && blocks.length === original.length && blocks.every(b => b.textMatches && b.bold === [1,3,6].includes(b.i) && b.italic === (b.i === 5) && b.center === (b.i === 8)) };
+  };
+</script>

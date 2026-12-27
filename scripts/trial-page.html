@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Mori 本地自动化试跑页</title>
+<style>
+  body { font: 14px/1.5 system-ui, "Microsoft YaHei", sans-serif; margin: 24px; color: #161823; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.hint { color: #5b6070; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: 320px 320px; gap: 24px; align-items: start; }
+  fieldset { border: 1px solid #d8dbe4; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+  legend { padding: 0 6px; color: #3b5cf6; font-weight: 600; }
+  label { display: block; margin: 8px 0 4px; }
+  input[type=text], select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #c5c9d6; border-radius: 8px; }
+  button { padding: 6px 12px; border-radius: 999px; border: 1px solid #c5c9d6; background: #fff; cursor: pointer; margin: 4px 4px 0 0; }
+  #menu { position: relative; }
+  #menu-list { position: absolute; z-index: 5; margin-top: 4px; background: #fff; border: 1px solid #c5c9d6; border-radius: 8px; padding: 4px; min-width: 160px; }
+  #menu-list[hidden] { display: none; }
+  #menu-list button { display: block; width: 100%; text-align: left; border: 0; background: transparent; }
+  #status { font-weight: 600; }
+  iframe { width: 100%; height: 90px; border: 1px solid #d8dbe4; border-radius: 8px; }
+  .counter { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Mori 本地自动化试跑页</h1>
+<p class="hint">隔离的本机页面：异步二级菜单、重复同名按钮、开放 Shadow DOM、同源 iframe、延迟保存回执。不连接任何真实网站或账号。</p>
+<div class="grid">
+  <div>
+    <fieldset>
+      <legend>动态表单</legend>
+      <label for="title">标题</label>
+      <input id="title" type="text" placeholder="填写标题">
+      <label for="category">分类</label>
+      <select id="category">
+        <option value="">请选择</option>
+        <option value="科技">科技</option>
+        <option value="生活">生活</option>
+        <option value="游戏">游戏</option>
+      </select>
+      <div id="subcategory-host"></div>
+      <label><input id="tag-a" type="checkbox"> 标签 A</label>
+      <label><input id="tag-b" type="checkbox"> 标签 B</label>
+      <div id="menu">
+        <button id="menu-open" type="button" aria-haspopup="menu" aria-expanded="false">打开菜单</button>
+        <div id="menu-list" role="menu" hidden></div>
+      </div>
+      <p>已选菜单项：<span id="menu-picked">未选择</span></p>
+    </fieldset>
+    <fieldset>
+      <legend>保存（两个同名按钮）</legend>
+      <button id="save-primary" type="button">保存草稿</button>
+      <button id="save-secondary" type="button">保存草稿</button>
+      <p>保存状态：<span id="status" role="status" class="counter">未保存</span></p>
+      <p>后台保存次数：<span id="save-count" class="counter">0</span></p>
+    </fieldset>
+  </div>
+  <div>
+    <fieldset>
+      <legend>开放 Shadow DOM</legend>
+      <div id="shadow-host"></div>
+    </fieldset>
+    <fieldset>
+      <legend>同源 iframe</legend>
+      <iframe id="frame" title="内嵌说明" srcdoc="<!doctype html><p id='inside'>框架内说明：点击后在此处计数。</p><button id='frame-button' type='button'>框架内按钮</button><p id='frame-count'>0</p><script>let n=0;document.getElementById('frame-button').addEventListener('click',()=>{document.getElementById('frame-count').textContent=String(++n);});</script>"></iframe>
+    </fieldset>
+    <fieldset>
+      <legend>只读观察</legend>
+      <p id="ticker" class="counter">0</p>
+      <p class="hint">页面持续变化：观察差量应只报告真正变化的控件。</p>
+    </fieldset>
+  </div>
+</div>
+<script>
+  const byId = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const menuDelay = Number(params.get('menuDelay') ?? 400);
+  const subDelay = Number(params.get('subDelay') ?? 350);
+  const shift = params.has('shift');
+  const saveDelay = Number(params.get('saveDelay') ?? 300);
+  let saves = 0;
+
+  // ?shift=1：选择分类后页面持续下移，用来区分“派发前拒绝”与“写入结果未知”。
+  byId('category').addEventListener('change', () => {
+    if (!shift) return;
+    const host = byId('subcategory-host');
+    host.replaceChildren(Object.assign(document.createElement('span'), { id: 'subcategory-loading', textContent: '加载中' }));
+    setTimeout(() => {
+      const label = document.createElement('label');
+      label.setAttribute('for', 'subcategory');
+      label.textContent = '二级分类';
+      const select = document.createElement('select');
+      select.id = 'subcategory';
+      for (const name of ['请选择', '前端', '后端']) {
+        const option = document.createElement('option');
+        option.value = name === '请选择' ? '' : name;
+        option.textContent = name;
+        select.append(option);
+      }
+      host.replaceChildren(label, select);
+    }, subDelay);
+    for (let index = 0; index < 20; index += 1) {
+      setTimeout(() => {
+        host.append(Object.assign(document.createElement('p'), { id: `subcategory-note-${index}`, textContent: `二级说明 ${index + 1}` }));
+      }, subDelay + 80 * (index + 1));
+    }
+  });
+
+  byId('menu-open').addEventListener('click', () => {
+    const list = byId('menu-list');
+    byId('menu-open').setAttribute('aria-expanded', 'true');
+    list.hidden = false;
+    list.replaceChildren();
+    // 二级菜单异步出现：等待条件必须由本机观察/等待完成，而不是固定 sleep。
+    setTimeout(() => {
+      for (const name of ['目标选项', '其他选项']) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'menuitem');
+        item.textContent = name;
+        item.addEventListener('click', () => {
+          byId('menu-picked').textContent = name;
+          list.hidden = true;
+          byId('menu-open').setAttribute('aria-expanded', 'false');
+        });
+        list.append(item);
+      }
+    }, menuDelay);
+  });
+
+  function save(button) {
+    saves += 1;
+    byId('save-count').textContent = String(saves);
+    // 保存结果延迟出现：点击成功不等于业务已保存，必须等待后置条件。
+    setTimeout(() => { byId('status').textContent = `已保存 ${saves} 次（${button.id}）`; }, saveDelay);
+  }
+  byId('save-primary').addEventListener('click', () => save(byId('save-primary')));
+  byId('save-secondary').addEventListener('click', () => save(byId('save-secondary')));
+
+  const host = byId('shadow-host');
+  const root = host.attachShadow({ mode: 'open' });
+  const wrapper = document.createElement('div');
+  const label = document.createElement('label');
+  label.textContent = 'Shadow 备注';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'shadow-note';
+  input.placeholder = '开放 Shadow DOM 内的输入框';
+  input.setAttribute('aria-label', 'Shadow 备注');
+  wrapper.append(label, input);
+  root.append(wrapper);
+
+  let ticks = 0;
+  setInterval(() => { byId('ticker').textContent = String(++ticks); }, 1000);
+</script>
+</body>
+</html>

@@ -49,6 +49,7 @@ let panels = null;
 let transcript = null;
 let attachments, carriedText = '', queuedText = '', started, ticker, historyRequest = 0;
 let preparing = false, cancelRequested = false;
+let warmKey;
 let preparationStep = '';
 const pendingApprovals = new Set();
 const context = createContext({ getPages });
@@ -114,6 +115,71 @@ function fail(error, prefix = '') {
   const message = error?.message ?? String(error ?? tr('未知错误'));
   state.banner = { text: `${prefix}${message}`, tone: 'error' };
   render();
+}
+
+// --- browser connection ------------------------------------------------------
+// The extension registers with the local service on its own schedule, so a
+// panel that opens first follows the connection instead of keeping a stale
+// "not connected". Recovery only re-reads state; it never replays an action,
+// never re-sends a prompt and never touches a running session.
+const CONNECTION_RETRY_DELAYS = [300, 600, 1200, 2400, 4000, 4000, 4000, 4000, 4000, 4000];
+let connectionRetry = null, connectionRetryTimer = null, connectionRetryIndex = 0, connectionRetryError = null;
+
+function setConnectionBanner(text) { state.banner = { text, tone: 'error', connection: true }; }
+
+function scheduleConnectionRetry() {
+  if (connectionRetryTimer || state.connection === 'connected') return;
+  if (connectionRetryIndex >= CONNECTION_RETRY_DELAYS.length) {
+    state.connection = 'offline';
+    setConnectionBanner(tr('本机服务仍未连接：{0}', connectionRetryError?.message ?? tr('未知错误')));
+    render();
+    return;
+  }
+  const delay = CONNECTION_RETRY_DELAYS[connectionRetryIndex];
+  connectionRetryIndex += 1;
+  connectionRetryTimer = setTimeout(() => { connectionRetryTimer = null; void recoverConnection(); }, delay);
+}
+
+async function recoverConnection() {
+  if (connectionRetry) return connectionRetry;
+  connectionRetry = (async () => {
+    try {
+      await context.refresh();
+      await loadAgents();
+      await sweepSessions();
+      state.connection = 'connected';
+      connectionRetryIndex = 0;
+      connectionRetryError = null;
+      if (state.banner?.connection) state.banner = null;
+    } catch (error) {
+      state.connection = 'offline';
+      connectionRetryError = error;
+      if (connectionRetryIndex < CONNECTION_RETRY_DELAYS.length) setConnectionBanner(tr('本机服务尚未就绪，正在自动重试。'));
+      scheduleConnectionRetry();
+    } finally {
+      connectionRetry = null;
+      render();
+    }
+  })();
+  return connectionRetry;
+}
+
+function watchBrowserConnection() {
+  if (!extensionApi?.runtime?.onMessage) return;
+  extensionApi.runtime.onMessage.addListener(message => {
+    if (message?.type !== 'emao_connection') return;
+    if (message.connected === true) {
+      if (state.connection !== 'connected') void recoverConnection();
+      return;
+    }
+    // An accurate disconnect hint. Nothing is replayed and no session is touched.
+    state.connection = 'offline';
+    connectionRetryIndex = 0;
+    connectionRetryError = null;
+    if (!state.banner || state.banner.connection) setConnectionBanner(tr('本机服务连接已断开，正在等待恢复。'));
+    render();
+    scheduleConnectionRetry();
+  });
 }
 
 function announce(text) {
@@ -403,6 +469,8 @@ async function ensureSession(override) {
   }
   if (state.session) return state.session;
   if (!state.agentId) throw Error(tr('没有可用的 Agent。'));
+  const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
+  if (override?.model !== undefined && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
   joining = { sessionId: null, events: [] };
   let result;
   try {
@@ -411,6 +479,7 @@ async function ensureSession(override) {
       agentId: state.agentId,
       cwd: state.cwd || state.defaultCwd || undefined,
       browserId: context.state.browserId,
+      defaults: preferences,
     });
   } catch (error) {
     joining = null;
@@ -421,8 +490,6 @@ async function ensureSession(override) {
   joining = null;
   adoptSession(result, { agentId: state.agentId, cwd: state.cwd });
   playBuffered(buffered);
-  const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
-  if (override?.model !== undefined && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
   for (const key of ['model', 'thought_level', 'mode']) {
     if (preferences[key] === undefined || preferences[key] === '') continue;
     const option = sessionOptions(state).find(o => categoryOf(o) === key);
@@ -469,11 +536,18 @@ async function send(queued = '', retry) {
     if (picker.count() || context.selectedPages().length) step(tr('正在读取网页'));
     if (picker.count()) await context.refresh();
     const pages = context.selectedPages().filter(p => !picker.count() || !context.state.shared.find(e => e.tabId === p.tabId)?.locked);
-    const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
-    if (cancelRequested) return;
     if (!state.session || state.session.offline) step(tr('正在连接 {0}', state.agents.find(agent => agent.id === state.agentId)?.name || 'Agent'));
-    const session = await ensureSession();
+    // The shared tab is already selected and bound. Session setup does not
+    // depend on its contents; prepare both within this send, waiting for both
+    // even on failure so cancellation never leaves a background draft racing.
+    const [shared, connected] = await Promise.allSettled([
+      pages.length ? readContext(pages, context.state.selectionOnly, true) : Promise.resolve([]),
+      ensureSession(),
+    ]);
     if (cancelRequested) return;
+    if (shared.status === 'rejected') throw shared.reason;
+    if (connected.status === 'rejected') throw connected.reason;
+    const blocks = shared.value, session = connected.value;
     if (!queued && (attachments.count() || picker.count())) step(tr('正在准备附件和引用'));
     const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
     const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
@@ -646,7 +720,10 @@ function onEvent(event) {
   if (event.type === 'disconnect') {
     restoreQueued();
     state.connection = 'offline';
-    state.banner = { text: tr('本机 Agent 连接中断，正在重新连接。'), tone: 'error' };
+    warmKey = undefined;
+    // Marked as a connection banner so a recovery clears it and a browser
+    // disconnect can replace it with the more specific hint.
+    if (!state.banner?.connection) state.banner = { text: tr('本机 Agent 连接中断，正在重新连接。'), tone: 'error', connection: true };
     render();
     return;
   }
@@ -732,7 +809,18 @@ function activity() {
   }
 }
 
+function preheatDraft() {
+  if (state.session || state.connection !== 'connected' || !state.agentId || !context.state.browserId) return;
+  const params = { agentId: state.agentId, cwd: state.cwd || state.defaultCwd,
+    browserId: context.state.browserId, defaults: prefs.emaoDefaults?.[state.agentId], disabledAgents: prefs.emaoDisabledAgents };
+  const key = JSON.stringify([params, prefs.emaoAgentRevision]);
+  if (warmKey === key) return;
+  warmKey = key;
+  void request('warm', params).catch(() => { if (warmKey === key) warmKey = undefined; });
+}
+
 function render() {
+  preheatDraft();
   const title = state.session && !state.session.draft ? (state.session.title || tr('对话')) : 'Mori';
   const titleNode = $('sessionTitle');
   if (titleNode.textContent !== title) titleNode.title = titleNode.textContent = title;
@@ -931,13 +1019,18 @@ async function boot() {
 
   try { subscribe(onEvent); } catch (error) { fail(error, tr('订阅更新失败：')); }
 
+  watchBrowserConnection();
   const loading = loadAgents().then(render).catch(error => fail(error, tr('读取 Agent 失败：')));
   try {
     await context.refresh();
     state.connection = 'connected';
   } catch (error) {
+    // Cold start: the browser may register a moment later. Follow it instead of
+    // leaving a stale failure on screen.
     state.connection = 'offline';
-    fail(error, tr('连接本机服务失败：'));
+    connectionRetryError = error;
+    setConnectionBanner(tr('本机服务尚未就绪，正在自动重试。'));
+    scheduleConnectionRetry();
   }
   render();
   try {

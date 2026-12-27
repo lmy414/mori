@@ -47,16 +47,19 @@ export async function feedbackChecks({call,chrome,identity,url,check}){
     check('feedback_draft_atomic_fill_updates_state',filled.stateChangeVerified&&await js("window.editorApi.text()==='Draft 原生整段替换🙂'"));
     const realm=await act({action:'evaluate',script:'typeof window.editorApi'});check('feedback_isolated_evaluate_explains_realm',realm.result==='undefined'&&realm.realmHint.includes('main'));
     await assert.rejects(act({action:'evaluate',script:'window.editorApi.text()'}),/ISOLATED_EVALUATION_FAILED.*world:"main"/);check('feedback_isolated_error_explains_main_world',true);
-    const guard=await chrome({action:'clipboard_backup'});
-    try{
-      if(guard.supported){
-        const text='工具剪贴板整段中文🙂 '+ '长正文'.repeat(100);
-        const wrote=await act({action:'clipboard_write',text}),read=await act({action:'clipboard_read'});
-        check('feedback_clipboard_text_roundtrip',read.text===text&&wrote.clipboardScope==='system'&&wrote.writtenCharacters===Array.from(text).length);
-        const plain=await find('普通文本');await act({action:'press',ref:plain.ref,key:'Control+A'});await act({action:'press',ref:plain.ref,key:'Control+V'});
-        check('feedback_clipboard_native_paste_long_text',await js(`document.querySelector('#plain').value===${JSON.stringify(text)}`));
-      }else check('feedback_clipboard_write_deferred_to_preserve_unsupported_format',true,{skipped:true});
-    }finally{await chrome({action:'clipboard_restore'});}
+    if(process.env.EMAO_BROWSER_TEST_NO_SYSTEM_CLIPBOARD==='1')check('feedback_system_clipboard_skipped_for_isolation',true,{skipped:true});
+    else{
+      const guard=await chrome({action:'clipboard_backup'});
+      try{
+        if(guard.supported){
+          const text='工具剪贴板整段中文🙂 '+ '长正文'.repeat(100);
+          const wrote=await act({action:'clipboard_write',text}),read=await act({action:'clipboard_read'});
+          check('feedback_clipboard_text_roundtrip',read.text===text&&wrote.clipboardScope==='system'&&wrote.writtenCharacters===Array.from(text).length);
+          const plain=await find('普通文本');await act({action:'press',ref:plain.ref,key:'Control+A'});await act({action:'press',ref:plain.ref,key:'Control+V'});
+          check('feedback_clipboard_native_paste_long_text',await js(`document.querySelector('#plain').value===${JSON.stringify(text)}`));
+        }else check('feedback_clipboard_write_deferred_to_preserve_unsupported_format',true,{skipped:true});
+      }finally{await chrome({action:'clipboard_restore'});}
+    }
     check('feedback_frame_probe_attributes_cleaned',await js("[...document.querySelectorAll('iframe')].filter(f=>f.contentDocument).every(f=>![...f.contentDocument.documentElement.attributes].some(a=>a.name.startsWith('data-emao-frame-')))"));
   }finally{await act({action:'close_page'});}
 }

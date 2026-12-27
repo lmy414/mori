@@ -7,12 +7,35 @@
     "\u60AC\u505C": "Hover",
     "\u62D6\u52A8": "Drag",
     "\u9009\u62E9": "Select",
+    "\u9009\u62E9\u6587\u672C": "Select text",
     "\u52FE\u9009": "Check",
     "\u4E0A\u4F20": "Upload",
     "\u4E0B\u8F7D": "Download",
     "\u6309\u952E": "Key",
     "\u6682\u505C": "Pause",
+    "\u505C\u6B62": "Stop",
+    "\u7B49\u5F85": "Waiting",
+    "\u67E5\u627E": "Find",
+    "\u89C2\u5BDF": "Observe",
+    "\u6EDA\u52A8": "Scroll",
+    "\u64CD\u4F5C": "Acting",
+    "\u6B63\u5728\u6838\u5BF9": "Verifying result",
+    "\u672A\u80FD\u786E\u8BA4": "Could not confirm",
+    "\u5DF2\u505C\u6B62": "Stopped",
     "Mori \u6B63\u5728\u64CD\u4F5C": "Mori is working",
+    "\u6B63\u5728{0}": "{0} in progress",
+    "\u6B63\u5728\u67E5\u627E": "Finding target",
+    "\u6B63\u5728\u89C2\u5BDF": "Observing page",
+    "\u89C2\u5BDF\u5B8C\u6210": "Page observed",
+    "\u7B49\u5F85\u6761\u4EF6\u5C31\u7EEA": "Waiting for condition",
+    "\u5DF2\u6838\u9A8C": "Verified",
+    "\u5DF2\u70B9\u51FB": "Clicked",
+    "\u8F93\u5165\u5DF2\u6D3E\u53D1": "Input dispatched",
+    "\u6761\u4EF6\u5DF2\u5C31\u7EEA": "Condition ready",
+    "\u64CD\u4F5C\u672A\u5B8C\u6210": "Action incomplete",
+    "\u5DF2\u53D6\u6D88": "Cancelled",
+    "\u5DF2\u6682\u505C": "Paused",
+    "\u7B49\u5F85\u786E\u8BA4": "Waiting for confirmation",
     "\u6EDA\u52A8 {0}": "Scroll {0}",
     "{0}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA": "{0}  \xB7  Shift to select more  \xB7  Esc to exit"
   };
@@ -64,16 +87,18 @@
     const u = clamp(t, 0, 1);
     return u ** 3 * (10 - 15 * u + 6 * u ** 2);
   }
-  function planMotion(from, to, width = 24, style = "smooth") {
+  function planMotion(from, to, width = 24, style = "smooth", continuousClick = false, clickApproach = false) {
     const dx = to.x - from.x, dy = to.y - from.y, distance = Math.hypot(dx, dy);
     const start = { ...from, tilt: 0, offset: 0 }, end = { ...to, tilt: 0, offset: 1 };
-    if (style === "off" || !distance) return { duration: 0, points: [start, end] };
-    const duration = clamp(280 + 47 * Math.log2(1 + distance / Math.max(1, width)), 280, 520) * (style === "snappy" ? 0.55 : 1);
+    if (style !== "smooth" || !distance) return { duration: 0, points: [start, end] };
+    const relativeDistance = Math.log2(1 + distance / Math.max(1, width));
+    const normalDuration = clamp(280 + 47 * relativeDistance, 280, 520);
+    const duration = continuousClick ? clamp(18 + 12 * relativeDistance, 28, 58) : clickApproach ? clamp(28 + 14 * relativeDistance, 34, 78) : normalDuration;
     const bend = Math.min(46, distance * 0.15);
     const normalX = -dy / distance, normalY = dx / distance;
     const control1 = { x: dx * 0.28 + normalX * bend, y: dy * 0.28 + normalY * bend };
     const control2 = { x: dx * 0.72 + normalX * bend * 0.7, y: dy * 0.72 + normalY * bend * 0.7 };
-    const intervals = 56;
+    const intervals = continuousClick || clickApproach ? 14 : 56;
     const points = Array.from({ length: intervals + 1 }, (_, i) => {
       if (i === 0) return start;
       if (i === intervals) return end;
@@ -95,15 +120,14 @@
 
   // adapters/shared/settings.js
   var groupColors = ["cyan", "blue", "purple", "orange", "green", "pink", "yellow", "red", "grey"];
+  var trajectoryValues = ["full", "reduced", "off"];
   var defaults = {
     autoGroup: true,
     defaultNewTabFront: false,
-    overlay: true,
     hideOverlayOnScreenshot: true,
     groupPrefix: "AI",
     groupColor: "auto",
-    pointerMotion: "smooth",
-    showPresenceBar: true,
+    trajectory: "full",
     reuseTaskPage: true,
     taskIdleMinutes: 15
   };
@@ -113,8 +137,8 @@
         return typeof value === "string" ? Array.from(value.trim()).slice(0, 12).join("").trimEnd() || fallback : fallback;
       case "groupColor":
         return value === "auto" || groupColors.includes(value) ? value : fallback;
-      case "pointerMotion":
-        return ["smooth", "snappy", "off"].includes(value) ? value : fallback;
+      case "trajectory":
+        return trajectoryValues.includes(value) ? value : fallback;
       case "taskIdleMinutes":
         return [5, 15, 30, 60].includes(value) ? value : fallback;
       default:
@@ -161,25 +185,39 @@
   .effect { box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: #3b5cf617;
     box-shadow: 0 0 0 .75px #fffe, 0 1px 5px #16161650; }
   .box { border-radius: 6px; }
-  .presence { position: absolute; top: 8px; left: 50%; display: flex; width: max-content; max-width: calc(100% - 16px);
+  .focus-ring { position: absolute; top: 0; left: 0; box-sizing: border-box;
+    border: 1.5px solid var(--accent); border-radius: 7px; background: #3b5cf60a;
+    box-shadow: 0 0 0 1px #fff9, 0 0 0 3px #3b5cf620; pointer-events: none; }
+  .presence { position: absolute; bottom: 16px; left: 50%; display: flex; width: min(300px, calc(100% - 16px));
     align-items: center; gap: 8px; padding: 5px 6px 5px 12px; box-sizing: border-box; border-radius: 999px;
     color: var(--ink); background: var(--glass); backdrop-filter: blur(14px);
     box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px var(--outline), var(--presence-shadow);
-    translate: -50% 0; transition: translate 220ms var(--tone-ease-out); }
-  .presence.bottom { translate: -50% calc(100vh - 16px - 100%); }
-  .presence-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+     translate: -50% 0; }
+  .presence.top { bottom: auto; top: 8px; }
+  .presence-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .indicator, .indicator::before { width: 6px; height: 6px; border-radius: 50%; background: var(--presence-accent); }
   .indicator { position: relative; flex: none; }
   .indicator::before { content: ''; position: absolute; inset: 0; animation: breathe 2.4s ease-in-out infinite; }
+  .dots { display: none; flex: none; gap: 3px; align-items: center; }
+  .presence.waiting .dots { display: inline-flex; }
+  .presence.waiting .indicator { display: none; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--presence-accent); opacity: .28; }
+  .dots i:nth-child(2) { animation-delay: .18s; }
+  .dots i:nth-child(3) { animation-delay: .36s; }
+  .dots i:nth-child(4) { animation-delay: .54s; }
+  .dots i { animation: dot 1.1s ease-in-out infinite; }
+  @keyframes dot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
   @keyframes breathe { 0%, 100% { transform: scale(1); opacity: .32; } 50% { transform: scale(2); opacity: .10; } }
   button { appearance: none; pointer-events: auto; flex: none; min-height: 26px; border: 0; border-radius: 999px;
     background: var(--button); color: var(--ink); padding: 0 10px; cursor: pointer;
     font: inherit; font-weight: 600; box-shadow: inset 0 0 0 .5px var(--rim); transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1); }
   button:hover { background: var(--button-hover); }
+  button.stop { background: #d1242f; color: #fff; box-shadow: inset 0 0 0 .5px rgb(255 255 255 / 35%); }
+  button.stop:hover { background: #b91c1c; }
   button:active { transform: scale(.975); }
   button:focus-visible { outline: 2px solid var(--presence-accent); outline-offset: 2px; }
-  [data-motion="off"] :is(.presence, button), [data-motion="off"] .indicator::before { transition: none; animation: none; }
-  @media (prefers-reduced-motion: reduce) { .presence, button, .indicator::before { transition: none; animation: none; } }
+  [data-motion="reduced"] :is(.presence, button, .dots i), [data-motion="reduced"] .indicator::before { transition: none; animation: none; }
+  .label.flip { left: auto; right: 6px; }
 `;
   var labels = {
     click: "\u70B9\u51FB",
@@ -190,12 +228,38 @@
     hover: "\u60AC\u505C",
     drag: "\u62D6\u52A8",
     select: "\u9009\u62E9",
+    select_text: "\u9009\u62E9\u6587\u672C",
     check: "\u52FE\u9009",
     upload: "\u4E0A\u4F20",
     download: "\u4E0B\u8F7D",
-    press: "\u6309\u952E"
+    press: "\u6309\u952E",
+    wait: "\u7B49\u5F85",
+    find: "\u67E5\u627E",
+    snapshot: "\u89C2\u5BDF",
+    scroll: "\u6EDA\u52A8",
+    wheel: "\u6EDA\u52A8"
   };
-  var textActions = /* @__PURE__ */ new Set(["fill", "type", "insert_text", "clear"]);
+  var bubbles = {
+    click: "\u70B9\u51FB",
+    fill: "\u8F93\u5165",
+    type: "\u8F93\u5165",
+    insert_text: "\u8F93\u5165",
+    clear: "\u6E05\u7A7A",
+    hover: "\u60AC\u505C",
+    drag: "\u62D6\u52A8",
+    select: "\u9009\u62E9",
+    select_text: "\u9009\u62E9\u6587\u672C",
+    check: "\u52FE\u9009",
+    upload: "\u4E0A\u4F20",
+    download: "\u4E0B\u8F7D",
+    press: "\u6309\u952E",
+    wait: "\u7B49\u5F85",
+    find: "\u67E5\u627E",
+    snapshot: "\u89C2\u5BDF",
+    scroll: "\u6EDA\u52A8",
+    wheel: "\u6EDA\u52A8"
+  };
+  var statusNotes = { confirmation: "\u7B49\u5F85\u786E\u8BA4", verifying: "\u6B63\u5728\u6838\u5BF9", unknown: "\u672A\u80FD\u786E\u8BA4", stopped: "\u5DF2\u505C\u6B62", waiting: "\u7B49\u5F85\u6761\u4EF6\u5C31\u7EEA" };
   var svg = (name, attrs) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", name);
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -208,7 +272,7 @@
     return node;
   };
   var translate = ({ x, y }) => `${x}px ${y}px`;
-  var restingPoint = () => ({ x: 18, y: Math.max(18, innerHeight - 34) });
+  var inViewport = ({ x, y }) => ({ x: Math.max(0, Math.min(innerWidth - 3, x)), y: Math.max(0, Math.min(innerHeight - 3, y)) });
   function afterFrames(count) {
     if (document.hidden) return Promise.resolve();
     return new Promise((resolve) => {
@@ -245,7 +309,8 @@
       style.textContent = css;
       shadow.append(style);
     }
-    const layer = element("div", "layer"), pointer = element("div", "pointer");
+    const layer = element("div", "layer"), pointer = element("div", "pointer"), focusRing = element("div", "focus-ring");
+    focusRing.hidden = true;
     const trail = svg("svg", { class: "trail", "aria-hidden": "true" });
     const arrow = svg("svg", { width: 24, height: 28, viewBox: "0 0 24 28", "aria-hidden": "true" });
     arrow.append(svg("path", { d: "M2 2L22 15L13 16L9 25Z", fill: "#3b5cf6", stroke: "#fff", "stroke-width": 1.6, "stroke-linejoin": "round" }));
@@ -254,7 +319,7 @@
     pointer.setAttribute("aria-hidden", "true");
     pointer.hidden = true;
     const presence = element("div", "presence");
-    const pause = element("button", "", tr("\u6682\u505C"));
+    const pause = element("button", "stop", tr("\u505C\u6B62"));
     pause.type = "button";
     pause.addEventListener("pointerdown", (event) => event.preventDefault());
     pause.addEventListener("click", (event) => {
@@ -266,17 +331,53 @@
     });
     const indicator = element("span", "indicator");
     indicator.setAttribute("aria-hidden", "true");
-    presence.append(indicator, element("span", "presence-text", tr("Mori \u6B63\u5728\u64CD\u4F5C")), pause);
+    const dots = element("span", "dots");
+    dots.setAttribute("aria-hidden", "true");
+    dots.append(element("i"), element("i"), element("i"), element("i"));
+    const presenceText = element("span", "presence-text", tr("Mori \u6B63\u5728\u64CD\u4F5C"));
+    presence.append(indicator, dots, presenceText, pause);
     presence.hidden = true;
-    layer.append(trail, pointer, presence);
+    layer.append(trail, focusRing, pointer, presence);
     shadow.append(layer);
     document.documentElement.append(host);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let { pointerMotion, showPresenceBar } = preferences, present = false;
-    layer.dataset.motion = pointerMotion;
-    const skipsMotion = () => document.hidden || reduced.matches || pointerMotion === "off";
-    const concealments = /* @__PURE__ */ new Map(), operations = /* @__PURE__ */ new Set();
-    let position = restingPoint(), motion, opacity, restTimer, fadeTimer, statusTimer, guardTimer;
+    let { trajectory = "full", trajectoryExplicit = false, pointer: pointerEnabled = true } = preferences, present = false;
+    const tier = () => trajectoryExplicit || !reduced.matches || trajectory === "off" ? trajectory : "reduced";
+    const showsPointer = () => pointerEnabled && tier() !== "off";
+    const skipsMotion = () => document.hidden || tier() !== "full";
+    const syncTier = () => {
+      layer.dataset.motion = tier() === "full" ? "full" : "reduced";
+    };
+    syncTier();
+    let bubble = "";
+    const concealments = /* @__PURE__ */ new Map();
+    let position, motion, opacity, fadeTimer, statusTimer, focusTimer, guardTimer, active, pressAnimation;
+    let status = "Mori \u6B63\u5728\u64CD\u4F5C", statusTarget = "";
+    function setStatus(message, target = "") {
+      status = message;
+      statusTarget = target;
+      presenceText.textContent = `${tr(message)}${target ? ` \xB7 ${target}` : ""}`;
+    }
+    function setMode(mode) {
+      presence.classList.toggle("waiting", mode === "wait");
+    }
+    function actionStatus(action, target, dx, dy) {
+      const direction = Math.abs(dx ?? 0) > Math.abs(dy ?? 0) ? dx < 0 ? "\u2190" : "\u2192" : dy < 0 ? "\u2191" : "\u2193";
+      bubble = tr(bubbles[action] ?? "\u64CD\u4F5C");
+      setMode(action === "wait" ? "wait" : "act");
+      if (["scroll", "wheel"].includes(action)) {
+        status = "\u6EDA\u52A8 {0}";
+        statusTarget = "";
+        presenceText.textContent = tr(status, direction);
+      } else if (action === "wait") setStatus("\u7B49\u5F85\u6761\u4EF6\u5C31\u7EEA", target);
+      else if (action === "find") setStatus("\u6B63\u5728\u67E5\u627E", target);
+      else if (action === "snapshot") setStatus("\u6B63\u5728\u89C2\u5BDF");
+      else if (labels[action]) {
+        status = "\u6B63\u5728{0}";
+        statusTarget = target;
+        presenceText.textContent = `${tr(status, tr(labels[action]))}${target ? ` \xB7 ${target}` : ""}`;
+      } else setStatus("Mori \u6B63\u5728\u64CD\u4F5C");
+    }
     function effect(node, frames, duration) {
       if (!skipsMotion()) node.animate(frames, { duration, fill: "forwards" });
       setTimeout(() => node.remove(), duration);
@@ -293,7 +394,7 @@
       const ink = svg("polyline", { points: coords, stroke: "#3b5cf6", "stroke-width": width });
       node.append(outline, ink);
       trail.append(node);
-      const fade = 320;
+      const fade = drag ? 320 : 160;
       if (!duration) {
         node.style.opacity = ".58";
         setTimeout(() => node.remove(), 480);
@@ -330,28 +431,34 @@
         setTimeout(() => node.remove(), 480 + delay);
       } else effect(node, frames, 480);
     }
-    function move(to, { width, trace = false, drag = false, from, token, duration: dragDuration } = {}) {
-      let origin = from ?? position;
+    function move(to, { width, trace = false, drag = false, from, token, duration: dragDuration, continuousClick = false, clickApproach = false } = {}) {
+      to = inViewport(to);
+      let origin = from ?? position ?? inViewport({ x: to.x + (to.x > innerWidth - 42 ? -22 : 22), y: to.y + (to.y > innerHeight - 42 ? -18 : 18) });
       if (motion) {
-        const progress = motion.animation.effect.getComputedTiming().progress;
-        if (!from && progress !== null) origin = motion.points[Math.round(progress * (motion.points.length - 1))];
-        motion.finish(false, origin);
+        motion.finish(false);
+        if (!from) origin = position;
       }
+      origin = inViewport(origin);
       position = to;
       pointer.style.translate = translate(to);
-      const planned = planMotion(origin, to, width, skipsMotion() ? "off" : pointerMotion);
+      const planned = planMotion(origin, to, width, skipsMotion() ? "off" : "smooth", continuousClick, clickApproach);
+      planned.points = planned.points.map((point) => ({ ...point, ...inViewport(point) }));
       const { points } = planned, duration = planned.duration && (dragDuration ?? planned.duration);
       const tail = trace && Math.hypot(to.x - origin.x, to.y - origin.y) > 2 ? path(points, drag, duration) : null;
       if (!duration) return Promise.resolve(true);
       const animation = pointer.animate(points.map((p) => ({ translate: translate(p), rotate: `${p.tilt}deg`, offset: p.offset })), duration);
       return new Promise((resolve) => {
-        const finish = (landed, point) => {
+        const finish = (landed) => {
           if (motion?.animation !== animation) return;
           clearTimeout(timer);
           motion = void 0;
           if (!landed) tail?.remove();
-          const progress = animation.effect.getComputedTiming().progress ?? 0;
-          position = point ?? (landed ? to : points[Math.round(progress * (points.length - 1))]);
+          position = to;
+          if (!landed) {
+            const [x, y] = getComputedStyle(pointer).translate.split(" ").map(parseFloat);
+            const progress = animation.effect.getComputedTiming().progress ?? 0;
+            position = inViewport(Number.isFinite(x) && Number.isFinite(y) ? { x, y } : points[Math.round(progress * (points.length - 1))]);
+          }
           pointer.style.translate = translate(position);
           animation.cancel();
           resolve(landed);
@@ -363,23 +470,46 @@
     }
     function stopMotion() {
       if (!skipsMotion()) return;
-      motion?.finish(true);
+      motion?.finish(!document.hidden);
       opacity?.cancel();
       for (const animation of arrow.getAnimations()) animation.cancel();
       for (const node of layer.querySelectorAll(".effect, .trail g")) {
         node.remove();
       }
+      if (document.hidden) {
+        document.removeEventListener("pointermove", onDragMove, true);
+        pointer.hidden = true;
+        focusRing.hidden = true;
+        active = void 0;
+        present = false;
+        updatePresence();
+      }
     }
     reduced.addEventListener("change", stopMotion);
     document.addEventListener("visibilitychange", stopMotion);
+    function resize() {
+      if (motion) {
+        const target = motion.points.at(-1);
+        const bounded = inViewport(target);
+        if (bounded.x !== target.x || bounded.y !== target.y) motion.finish(false);
+      }
+      if (position) {
+        position = inViewport(position);
+        pointer.style.translate = translate(position);
+      }
+      focusRing.hidden = true;
+    }
+    window.addEventListener("resize", resize);
     function updatePresence() {
-      presence.hidden = !present || !showPresenceBar;
+      presence.hidden = !present;
     }
     function avoid(point) {
       if (!point) return;
-      if (point.y < 76) presence.classList.add("bottom");
-      else if (point.y > innerHeight - 76) presence.classList.remove("bottom");
       if (presence.hidden) return;
+      const badge = presence.getBoundingClientRect();
+      if (point.x >= badge.left && point.x <= badge.right && point.y >= badge.top && point.y <= badge.bottom) {
+        presence.classList.toggle("top", point.y > innerHeight / 2);
+      }
       const { left, right, top, bottom } = pause.getBoundingClientRect();
       if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
         pause.style.pointerEvents = "none";
@@ -389,40 +519,132 @@
         }, 400);
       }
     }
-    function rest() {
-      clearTimeout(restTimer);
+    function clearIdle() {
       clearTimeout(fadeTimer);
-      restTimer = setTimeout(() => {
-        label.hidden = true;
-        move(restingPoint());
-        pointer.style.opacity = ".55";
-      }, 1150);
-      fadeTimer = setTimeout(() => {
-        pointer.style.opacity = "0";
-        if (!skipsMotion()) opacity = pointer.animate([{ opacity: 0.55 }, { opacity: 0 }], 350);
-      }, 2200);
-    }
-    async function draw({ action, point, box, from, double, dx, dy, token, approach, duration }) {
-      if (!point && action === "scroll") point = position;
-      if (!point) return;
-      avoid(point);
-      clearTimeout(restTimer);
-      clearTimeout(fadeTimer);
-      pointer.hidden = false;
+      clearTimeout(statusTimer);
+      clearTimeout(focusTimer);
       opacity?.cancel();
-      pointer.style.opacity = "1";
-      const direction = Math.abs(dx ?? 0) > Math.abs(dy ?? 0) ? dx < 0 ? "\u2190" : "\u2192" : dy < 0 ? "\u2191" : "\u2193";
-      label.textContent = ["scroll", "wheel"].includes(action) ? tr("\u6EDA\u52A8 {0}", direction) : tr(labels[action]) ?? "";
-      label.hidden = !label.textContent;
-      if (!await move(point, { width: box?.width, trace: true, drag: action === "drag" && !approach, from, token, duration })) return;
+    }
+    function rest(delay = 1500) {
+      clearIdle();
+      focusTimer = setTimeout(() => {
+        focusRing.hidden = true;
+      }, 210);
+      statusTimer = setTimeout(() => {
+        present = false;
+        updatePresence();
+      }, delay);
+      fadeTimer = setTimeout(() => {
+        label.hidden = true;
+        pointer.style.opacity = "0";
+        if (!skipsMotion() && !pointer.hidden) opacity = pointer.animate([{ opacity: 1 }, { opacity: 0 }], 220);
+        setMode("act");
+      }, delay);
+    }
+    function begin({ action, token, target = "", dx, dy }) {
+      clearIdle();
+      if (active?.token !== token) {
+        document.removeEventListener("pointermove", onDragMove, true);
+        clearTimeout(guardTimer);
+        pause.style.pointerEvents = "";
+        if (motion) motion.finish(false);
+        pressAnimation?.cancel();
+        arrow.style.scale = "1";
+        active = { token, action, target };
+        focusRing.hidden = true;
+      }
+      present = true;
+      updatePresence();
+      actionStatus(action, target, dx, dy);
+    }
+    function cancelVisual(token, message = "\u5DF2\u53D6\u6D88") {
+      if (token && active?.token !== token) return;
+      motion?.finish(false);
+      document.removeEventListener("pointermove", onDragMove, true);
+      pressAnimation?.cancel();
+      arrow.style.scale = "1";
+      trail.replaceChildren();
+      focusRing.hidden = true;
+      layer.querySelectorAll(".effect").forEach((node) => node.remove());
+      active = void 0;
+      label.hidden = true;
+      if (!document.hidden) {
+        present = true;
+        updatePresence();
+        setStatus(message);
+      }
+      rest(700);
+    }
+    function pointMatches(event) {
+      return active?.landed && active.point && event.isTrusted && !document.hidden && Math.hypot(event.clientX - active.point.x, event.clientY - active.point.y) < 5;
+    }
+    function onDown(event) {
+      if (!pointMatches(event) || !["click", "drag", "download"].includes(active.action)) return;
+      active.pressed = true;
+      if (active.action === "drag") document.addEventListener("pointermove", onDragMove, true);
+      if (!skipsMotion()) {
+        pressAnimation?.cancel();
+        arrow.style.scale = ".82";
+        pressAnimation = arrow.animate([{ scale: 1 }, { scale: 0.82 }], { duration: 55, fill: "forwards" });
+      }
+    }
+    function onDragMove(event) {
+      if (!event.isTrusted || !active?.pressed || active.action !== "drag") return;
+      const next = inViewport({ x: event.clientX, y: event.clientY });
+      if (position && !skipsMotion()) path([position, next], true, 0);
+      position = next;
+      pointer.style.translate = translate(position);
+    }
+    function onUp(event) {
+      if (!event.isTrusted || !active?.pressed) return;
+      active.pressed = false;
+      document.removeEventListener("pointermove", onDragMove, true);
+      pressAnimation?.cancel();
+      arrow.style.scale = "1";
+      if (!skipsMotion()) pressAnimation = arrow.animate([{ scale: 0.82 }, { scale: 1 }], { duration: 80, easing: "ease-out" });
+    }
+    function onClick(event) {
+      if (!pointMatches(event) || active.action !== "click") return;
+      active.clicked = true;
+      if (showsPointer()) flash({ x: event.clientX, y: event.clientY }, 28);
+      setStatus("\u5DF2\u70B9\u51FB", active.target);
+    }
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("click", onClick, true);
+    async function draw({ action, point, box, from, dx, dy, token, approach, duration, continuousClick, target = "", begin: start }) {
+      if (document.hidden) return true;
+      if (start || active?.token !== token) begin({ action, token, target, dx, dy });
+      else actionStatus(action, target, dx, dy);
+      if (!point) return true;
+      active.target = target;
+      active.point = point;
+      active.landed = false;
       avoid(point);
-      if (action === "click" || action === "download") {
-        if (!skipsMotion()) arrow.animate([{ scale: 1 }, { scale: 0.86, offset: 0.35 }, { scale: 1 }], { duration: 140, easing: "ease-out" });
-        flash(point, 33);
-        if (double) flash(point, 45, null, 105);
-      } else if (action === "hover") flash(point, 40);
-      if (textActions.has(action) && box?.width && box.height) flash(point, 0, box);
-      rest();
+      clearIdle();
+      if (!showsPointer()) {
+        pointer.hidden = true;
+        focusRing.hidden = true;
+        label.hidden = true;
+        active.landed = true;
+        return true;
+      }
+      pointer.hidden = false;
+      pointer.style.opacity = "1";
+      label.textContent = bubble;
+      label.classList.toggle("flip", point.x > innerWidth - 140);
+      label.hidden = !bubble;
+      if (box?.width && box.height) {
+        focusRing.style.width = `${box.width + 4}px`;
+        focusRing.style.height = `${box.height + 4}px`;
+        focusRing.style.translate = translate({ x: box.x - 2, y: box.y - 2 });
+        focusRing.hidden = false;
+      } else focusRing.hidden = true;
+      if (!await move(point, { width: box?.width, trace: true, drag: action === "drag" && !approach, from, token, duration, continuousClick: action === "click" && continuousClick, clickApproach: action === "click" })) return document.hidden;
+      if (active?.token !== token) return false;
+      active.landed = true;
+      avoid(point);
+      return true;
     }
     function restore(token) {
       clearTimeout(concealments.get(token));
@@ -433,45 +655,101 @@
       host,
       avoid,
       refreshLanguage() {
-        pause.textContent = tr("\u6682\u505C");
-        presence.querySelector(".presence-text").textContent = tr("Mori \u6B63\u5728\u64CD\u4F5C");
+        pause.textContent = tr("\u505C\u6B62");
+        if (active && status === "\u6B63\u5728{0}") actionStatus(active.action, active.target);
+        else setStatus(status, statusTarget);
+        bubble = tr(bubble || "\u64CD\u4F5C");
       },
       configure(changes) {
-        if (changes.pointerMotion && changes.pointerMotion.oldValue !== changes.pointerMotion.newValue) {
-          pointerMotion = normalizeSetting("pointerMotion", changes.pointerMotion.newValue);
-          layer.dataset.motion = pointerMotion;
+        if (changes.trajectory && changes.trajectory.oldValue !== changes.trajectory.newValue) {
+          trajectory = normalizeSetting("trajectory", changes.trajectory.newValue, trajectory);
+          trajectoryExplicit = true;
+          syncTier();
           stopMotion();
-        }
-        if (changes.showPresenceBar && changes.showPresenceBar.oldValue !== changes.showPresenceBar.newValue) {
-          showPresenceBar = normalizeSetting("showPresenceBar", changes.showPresenceBar.newValue);
-          updatePresence();
+          if (!showsPointer()) {
+            pointer.hidden = true;
+            focusRing.hidden = true;
+            label.hidden = true;
+            trail.replaceChildren();
+            layer.querySelectorAll(".effect").forEach((node) => node.remove());
+          }
         }
       },
       async command({ type, token, ...visual }) {
+        if (typeof visual.pointer === "boolean") pointerEnabled = visual.pointer;
+        if (visual.preferences) {
+          const next = visual.preferences;
+          if (next.trajectory !== void 0 && next.trajectory !== trajectory) {
+            trajectory = normalizeSetting("trajectory", next.trajectory, trajectory);
+            syncTier();
+          }
+          if (typeof next.trajectoryExplicit === "boolean") trajectoryExplicit = next.trajectoryExplicit;
+        }
         if (type === "begin") {
-          clearTimeout(statusTimer);
-          operations.add(token);
-          avoid(visual.point);
-          present = true;
-          updatePresence();
+          if (!document.hidden) begin({ ...visual, token });
         } else if (type === "end") {
-          if (operations.delete(token) && !operations.size) statusTimer = setTimeout(() => {
-            present = false;
-            updatePresence();
-          }, 1e3);
+          if (active?.token !== token) return true;
+          if (visual.outcome === "cancelled" || visual.outcome === "failed") {
+            cancelVisual(token, visual.outcome === "failed" ? "\u64CD\u4F5C\u672A\u5B8C\u6210" : "\u5DF2\u53D6\u6D88");
+            return true;
+          }
+          if (visual.outcome === "verified") setStatus("\u5DF2\u6838\u9A8C", active.target);
+          else if (active.clicked) setStatus("\u5DF2\u70B9\u51FB", active.target);
+          else if (visual.outcome === "dispatched") setStatus("\u8F93\u5165\u5DF2\u6D3E\u53D1", active.target);
+          else if (visual.outcome === "ready") setStatus("\u6761\u4EF6\u5DF2\u5C31\u7EEA", active.target);
+          else if (visual.outcome === "observed") setStatus("\u89C2\u5BDF\u5B8C\u6210");
+          active = void 0;
+          document.removeEventListener("pointermove", onDragMove, true);
+          rest();
         } else if (type === "draw") {
           const flight = draw({ ...visual, token });
-          if (visual.wait) await flight;
+          if (visual.wait) return await flight;
           else void flight.catch(() => {
           });
         } else if (type === "cancel") {
-          if (motion?.token === token) {
-            motion.finish(false);
-            rest();
+          cancelVisual(token);
+        } else if (type === "pause") {
+          cancelVisual(void 0, "\u5DF2\u6682\u505C");
+        } else if (type === "status" && visual.status === "clear") {
+          clearIdle();
+          setMode("act");
+          if (!document.hidden) {
+            present = false;
+            updatePresence();
           }
+          return true;
+        } else if (type === "status") {
+          const note = statusNotes[visual.status] ?? statusNotes.confirmation;
+          motion?.finish(false);
+          pressAnimation?.cancel();
+          arrow.style.scale = "1";
+          trail.replaceChildren();
+          layer.querySelectorAll(".effect").forEach((node) => node.remove());
+          focusRing.hidden = true;
+          label.hidden = true;
+          active = void 0;
+          document.removeEventListener("pointermove", onDragMove, true);
+          if (!document.hidden) {
+            present = true;
+            updatePresence();
+            bubble = tr(note);
+            setStatus(note);
+            setMode(visual.status === "verifying" || visual.status === "waiting" ? "wait" : "note");
+          }
+          clearTimeout(statusTimer);
+          statusTimer = setTimeout(() => {
+            present = false;
+            updatePresence();
+          }, visual.status === "confirmation" ? 6e4 : visual.status === "waiting" ? 3e4 : 8e3);
         } else if (type === "mute") {
+          clearIdle();
           motion?.finish(false);
           pointer.hidden = true;
+          focusRing.hidden = true;
+          active = void 0;
+          document.removeEventListener("pointermove", onDragMove, true);
+          present = false;
+          updatePresence();
           trail.replaceChildren();
           layer.querySelectorAll(".effect").forEach((node) => node.remove());
         } else if (type === "conceal") {
@@ -485,8 +763,13 @@
         host.remove();
         reduced.removeEventListener("change", stopMotion);
         document.removeEventListener("visibilitychange", stopMotion);
+        window.removeEventListener("resize", resize);
+        document.removeEventListener("pointerdown", onDown, true);
+        document.removeEventListener("pointerup", onUp, true);
+        document.removeEventListener("pointermove", onDragMove, true);
+        document.removeEventListener("click", onClick, true);
         motion?.finish(false);
-        for (const timer of [restTimer, fadeTimer, statusTimer, guardTimer, ...concealments.values()]) clearTimeout(timer);
+        for (const timer of [fadeTimer, statusTimer, focusTimer, guardTimer, ...concealments.values()]) clearTimeout(timer);
       }
     };
   }
@@ -505,11 +788,15 @@
         overlay?.destroy();
         overlay = void 0;
       }
-      if (["begin", "draw"].includes(command.type) && !overlay?.host.isConnected) {
+      if (command.type === "status" && command.status === "clear" && !overlay?.host.isConnected) {
+        reply(true);
+        return true;
+      }
+      if (["begin", "draw", "status"].includes(command.type) && !overlay?.host.isConnected && !document.hidden) {
         overlay?.destroy();
         if (document.documentElement) overlay = mount(command.preferences);
       }
-      Promise.resolve(overlay?.command(command)).then(() => reply(true), () => reply(false));
+      Promise.resolve(overlay?.command(command)).then((result) => reply(result !== false), () => reply(false));
       return true;
     });
   }
