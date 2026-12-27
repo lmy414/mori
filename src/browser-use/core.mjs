@@ -1,5 +1,7 @@
 import { BrowserCore } from '../../vendor/minimax-code/packages/browser-core/src/browser-core.ts';
 import { programTabResult, programThrownResult } from '../../vendor/minimax-code/packages/browser-core/src/program/host-results.ts';
+import { programPageExpression } from '../../vendor/minimax-code/packages/browser-core/src/program/page-script.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseProgramOp } from '../../vendor/minimax-code/packages/browser-core/src/program/types.ts';
 
 const core = new BrowserCore({ provider: 'mori', version: 1, actions: [] });
@@ -11,11 +13,11 @@ const supported = new Set([
 
 // One binding per trusted task page. The provider owns page lifetime and must
 // enforce identity, cancellation and permissions again at dispatch time.
-export function bindBrowserPage({ tabId, transport, authorize, beforePointerAction, readLiveFormState }) {
+export function bindBrowserPage({ tabId, transport, authorize, beforePointerAction, readLiveFormState, reviewTarget }) {
   if (!Number.isSafeInteger(tabId) || tabId < 0 || typeof authorize !== 'function') {
     throw new TypeError('Browser Core requires a task tab and an authorization callback');
   }
-  const session = core.createSession(transport, { beforePointerAction, readLiveFormState });
+  const session = core.createSession(transport, { beforePointerAction, readLiveFormState, reviewTarget });
   const lifetime = new AbortController();
 
   async function runOp(raw, signal) {
@@ -57,6 +59,24 @@ export function bindBrowserPage({ tabId, transport, authorize, beforePointerActi
 
   return {
     runOp,
+    // A final bounded, read-only sample never issues fresh refs or repeats a write.
+    async readFeedback(signal) {
+      const stop = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+      const deadline = Date.now() + 1000;
+      const sample = () => transport.evaluate(programPageExpression({ kind: 'feedback' }), {
+        signal: stop, timeoutMs: 1200, userGesture: false
+      });
+      let result = await sample();
+      let lastChange = Date.now();
+      while (Date.now() < deadline) {
+        await delay(70, undefined, { signal: stop });
+        const next = await sample();
+        if (JSON.stringify(result.feedback) !== JSON.stringify(next.feedback)) lastChange = Date.now();
+        result = next;
+        if (!result.feedback.busy && Date.now() - lastChange >= 280) break;
+      }
+      return result.feedback;
+    },
     dispose() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();

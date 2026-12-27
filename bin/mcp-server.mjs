@@ -8,6 +8,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { BATCH_STEP_ACTIONS, MAX_BATCH_STEPS } from '../lib/batch.mjs';
 import { browserRequest } from '../lib/client.mjs';
+import { registerBrowserUse } from '../lib/browser-use/mcp.mjs';
 import { applyStateDirectoryOption } from '../lib/paths.mjs';
 import metadata from '../package.json' with { type: 'json' };
 
@@ -124,6 +125,12 @@ export async function runMcpServer() {
   function bindingFor(sessionId) {
     if (!bindings.has(sessionId)) bindings.set(sessionId, defaultBrowserId);
     return bindings.get(sessionId);
+  }
+
+  if (process.env.MORI_BROWSER_TOOLS !== 'legacy') {
+    registerBrowserUse(server, { sessionIdFor, bindingFor, bindings });
+    await server.connect(new StdioServerTransport());
+    return;
   }
 
   server.registerTool('emao_browser', {

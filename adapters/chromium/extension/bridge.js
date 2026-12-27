@@ -23,9 +23,9 @@ const settingsStore = createSettingsStore(chrome, adapter);
 const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
 installWorkspaceTabs(chrome, groups, taskTabs);
 const pageTransport = createPageTransport({
-  api: chrome, lookup: target, attach: tabId => cdp(tabId, 'Page.enable'), isPaused, taskTabs
+  api: chrome, lookup: target, attach: tabId => cdp(tabId, 'Page.enable'), isPaused, taskTabs, overlay, settingsStore
 });
-const features = { browserTransport: 1, tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
+const features = { browserUse: 1, browserTransport: 1, tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
 const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
 let socket, hostMismatch = false, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
 // Stage reporting: the host must be able to tell a refusal that happened before

@@ -473,7 +473,7 @@ var en_default = {
   "\u8BA9\u5916\u90E8 Agent \u8FDE\u63A5\u6D4F\u89C8\u5668\uFF0C\u67E5\u770B\u53EF\u7528\u7684\u64CD\u4F5C\u548C\u5BA1\u6279\u65B9\u5F0F\u3002": "Connect external agents to your browser and review available actions and approvals.",
   "MCP \u8FDE\u63A5\u5668": "MCP connector",
   "\u590D\u5236\u914D\u7F6E": "Copy config",
-  "\u4FDD\u6301\u6D4F\u89C8\u5668\u548C\u6269\u5C55\u8FD0\u884C\uFF0C\u5916\u90E8 Agent \u5C31\u80FD\u901A\u8FC7 Mori \u8BFB\u53D6\u7F51\u9875\u3001\u70B9\u51FB\u548C\u622A\u56FE\u3002\u4FA7\u680F\u53EF\u4EE5\u5173\u95ED\u3002MCP \u4EC5\u63D0\u4F9B\u6D4F\u89C8\u5668\u5DE5\u5177\uFF0C\u63A5\u7EED\u5BF9\u8BDD\u8BF7\u4F7F\u7528 ACP \u4EE3\u7406\u3002": "Keep the browser and extension running so external agents can read pages, click and take screenshots through Mori. You can close the sidebar. MCP provides browser tools only. Use the ACP proxy to resume chats.",
+  "\u4FDD\u6301\u6D4F\u89C8\u5668\u548C\u6269\u5C55\u8FD0\u884C\uFF0C\u5916\u90E8 Agent \u5C31\u80FD\u901A\u8FC7 Mori \u89C2\u5BDF\u4EFB\u52A1\u9875\u5E76\u6267\u884C\u7F51\u9875\u7A0B\u5E8F\u3002\u4FA7\u680F\u53EF\u4EE5\u5173\u95ED\u3002MCP \u4EC5\u63D0\u4F9B\u6D4F\u89C8\u5668\u5DE5\u5177\uFF0C\u63A5\u7EED\u5BF9\u8BDD\u8BF7\u4F7F\u7528 ACP \u4EE3\u7406\u3002": "Keep the browser and extension running so external agents can observe task pages and run browser programs through Mori. You can close the sidebar. MCP provides browser tools only. Use the ACP proxy to resume chats.",
   "MCP \u5BA2\u6237\u7AEF\u914D\u7F6E\u683C\u5F0F": "MCP client format",
   "\u91CD\u65B0\u68C0\u6D4B": "Detect again",
   "MCP \u542F\u52A8\u914D\u7F6E": "MCP launch configuration",
@@ -489,7 +489,8 @@ var en_default = {
   "\u6D4F\u89C8\u5668\u5DE5\u5177\u80FD\u529B": "Browser capabilities",
   "\u7531\u5F53\u524D\u6D4F\u89C8\u5668\u51B3\u5B9A": "Depends on this browser",
   "\u67E5\u770B\u53EF\u8C03\u7528\u7684\u6D4F\u89C8\u5668\u64CD\u4F5C": "View available browser actions",
-  "emao_browser \u652F\u6301\u4E0B\u5217\u64CD\u4F5C\u3002\u5B9E\u9645\u6267\u884C\u6743\u9650\u6CBF\u7528 Agent \u7684\u914D\u7F6E\u3002": "emao_browser supports these actions. Your agent\u2019s permissions still apply.",
+  "\u9ED8\u8BA4\u5DE5\u5177\u4E3A observe \u548C execute\u3002\u6D89\u53CA\u8D39\u7528\u6216\u5BF9\u5916\u63D0\u4EA4\u65F6\uFF0C\u8BF7\u5728 Mori \u7A97\u53E3\u6838\u5BF9\u5E76\u786E\u8BA4\u3002\u4EE5\u4E0B\u4E3A\u517C\u5BB9\u6A21\u5F0F\u4E0B\u7684\u64CD\u4F5C\u3002": "The default tools are observe and execute. Review charges and external submissions in the Mori window. The actions below are for compatibility mode.",
+  "\u6B64\u6D4F\u89C8\u5668\u6682\u4E0D\u652F\u6301 Browser Use\u3002\u4EE5\u4E0B\u64CD\u4F5C\u4EC5\u4F9B\u663E\u5F0F\u542F\u7528\u7684\u517C\u5BB9\u6A21\u5F0F\u4F7F\u7528\u3002": "Browser Use is unavailable in this browser. These actions require explicit compatibility mode.",
   "\u65B0\u5BF9\u8BDD\u7684\u7F51\u9875\u5206\u4EAB\uFF0C\u4EE5\u53CA\u4FA7\u680F\u7684\u663E\u793A\u65B9\u5F0F\u3002": "Manage page sharing for new chats and customize the sidebar.",
   "\u5BF9\u8BDD": "Chat",
   "\u4FA7\u680F\u6253\u5F00\u65F6\u81EA\u52A8\u5F15\u7528\u5212\u9009\u7684\u6587\u5B57": "Quote selected text when the sidebar is open",
@@ -888,6 +889,7 @@ var en_default = {
   "\u5207\u5230\u524D\u53F0": "Focus tab",
   "\u5173\u95ED\u9875\u9762": "Close page",
   "\u8BFB\u53D6\u7F51\u9875": "Read page",
+  "\u6267\u884C\u7F51\u9875\u7A0B\u5E8F": "Run browser program",
   "\u67E5\u627E\u5143\u7D20": "Find element",
   "\u622A\u56FE": "Screenshot",
   "\u586B\u5199": "Fill",
@@ -1419,7 +1421,7 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
       return { closed, kept, tasks: tasksCleaned };
     });
   }
-  function guard(a, { identity = "", tabId } = {}) {
+  function guard(a, { identity = "", tabId, observing = false } = {}) {
     const sessionId = text(a?.sessionId);
     if (!sessionId) return;
     const key = keyOf(identity, sessionId, text(a?.taskId) ?? "default");
@@ -1431,7 +1433,7 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
     if (tasks.get(record.taskKey)?.paused) throw Error("TASK_PAUSED\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u9875\u9762\u3002");
     if (record.taskKey !== key && !record.keep && tasks.has(record.taskKey)) throw Error("TASK_MISMATCH\uFF1A\u8BE5\u9875\u5C5E\u4E8E\u5176\u4ED6\u4EFB\u52A1\uFF0C\u8BF7\u68C0\u67E5 taskId\u3002");
     if (record.takenOver) throw Error("PAGE_TAKEN_OVER\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u9875\u9762\uFF0C\u81EA\u52A8\u5316\u5DF2\u505C\u6B62\u6D3E\u53D1\u64CD\u4F5C\u3002");
-    if (record.reobserve) throw Error("TASK_RESUMED\uFF1A\u7528\u6237\u5DF2\u4EA4\u8FD8\u9875\u9762\uFF0C\u8BF7\u5148 snapshot \u91CD\u65B0\u89C2\u5BDF\u9875\u9762\u518D\u7EE7\u7EED\u3002");
+    if (record.reobserve && !observing) throw Error("TASK_RESUMED\uFF1A\u7528\u6237\u5DF2\u4EA4\u8FD8\u9875\u9762\uFF0C\u8BF7\u5148 snapshot \u91CD\u65B0\u89C2\u5BDF\u9875\u9762\u518D\u7EE7\u7EED\u3002");
   }
   function observed(tabId) {
     return serial(async () => {
@@ -1684,7 +1686,7 @@ function createOverlayController(api, adapter, waitForBrowser = (work) => work()
     void ready.catch(() => {
     });
   }
-  async function run(tabId, args, settings, work, signal, continuousClick = false) {
+  async function run(tabId, args, settings, work, signal, continuousClick = false, providerPoint) {
     if (args.action === "screenshot") {
       if (args.showOverlay ?? !settings.hideOverlayOnScreenshot) {
         await states.get(tabId)?.queue;
@@ -1726,6 +1728,7 @@ function createOverlayController(api, adapter, waitForBrowser = (work) => work()
     if (drag || click) visual = { point: { x, y }, approach: drag };
     if (action === "wheel") visual = { point: { x: x ?? 100, y: y ?? 100 } };
     if (action === "scroll") visual = {};
+    if (providerPoint) visual = { point: providerPoint };
     const end = (outcome) => {
       if (current.ended) return;
       current.ended = true;
@@ -1735,7 +1738,7 @@ function createOverlayController(api, adapter, waitForBrowser = (work) => work()
     signal?.addEventListener("abort", abort, { once: true });
     try {
       if (visual) {
-        if (drag || click || action === "wheel") visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, "\u8BFB\u53D6\u524D\u53F0\u6807\u7B7E\u9875")).active;
+        if (providerPoint || drag || click || action === "wheel") visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, "\u8BFB\u53D6\u524D\u53F0\u6807\u7B7E\u9875")).active;
         const ready = draw(tabId, state, current, 0, visual);
         if (visual.wait && !await ready) throw Error("\u64CD\u4F5C\u5DF2\u53D6\u6D88\u3002");
         else void ready.catch(() => {

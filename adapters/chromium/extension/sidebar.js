@@ -1745,7 +1745,7 @@
     "\u8BA9\u5916\u90E8 Agent \u8FDE\u63A5\u6D4F\u89C8\u5668\uFF0C\u67E5\u770B\u53EF\u7528\u7684\u64CD\u4F5C\u548C\u5BA1\u6279\u65B9\u5F0F\u3002": "Connect external agents to your browser and review available actions and approvals.",
     "MCP \u8FDE\u63A5\u5668": "MCP connector",
     "\u590D\u5236\u914D\u7F6E": "Copy config",
-    "\u4FDD\u6301\u6D4F\u89C8\u5668\u548C\u6269\u5C55\u8FD0\u884C\uFF0C\u5916\u90E8 Agent \u5C31\u80FD\u901A\u8FC7 Mori \u8BFB\u53D6\u7F51\u9875\u3001\u70B9\u51FB\u548C\u622A\u56FE\u3002\u4FA7\u680F\u53EF\u4EE5\u5173\u95ED\u3002MCP \u4EC5\u63D0\u4F9B\u6D4F\u89C8\u5668\u5DE5\u5177\uFF0C\u63A5\u7EED\u5BF9\u8BDD\u8BF7\u4F7F\u7528 ACP \u4EE3\u7406\u3002": "Keep the browser and extension running so external agents can read pages, click and take screenshots through Mori. You can close the sidebar. MCP provides browser tools only. Use the ACP proxy to resume chats.",
+    "\u4FDD\u6301\u6D4F\u89C8\u5668\u548C\u6269\u5C55\u8FD0\u884C\uFF0C\u5916\u90E8 Agent \u5C31\u80FD\u901A\u8FC7 Mori \u89C2\u5BDF\u4EFB\u52A1\u9875\u5E76\u6267\u884C\u7F51\u9875\u7A0B\u5E8F\u3002\u4FA7\u680F\u53EF\u4EE5\u5173\u95ED\u3002MCP \u4EC5\u63D0\u4F9B\u6D4F\u89C8\u5668\u5DE5\u5177\uFF0C\u63A5\u7EED\u5BF9\u8BDD\u8BF7\u4F7F\u7528 ACP \u4EE3\u7406\u3002": "Keep the browser and extension running so external agents can observe task pages and run browser programs through Mori. You can close the sidebar. MCP provides browser tools only. Use the ACP proxy to resume chats.",
     "MCP \u5BA2\u6237\u7AEF\u914D\u7F6E\u683C\u5F0F": "MCP client format",
     "\u91CD\u65B0\u68C0\u6D4B": "Detect again",
     "MCP \u542F\u52A8\u914D\u7F6E": "MCP launch configuration",
@@ -1761,7 +1761,8 @@
     "\u6D4F\u89C8\u5668\u5DE5\u5177\u80FD\u529B": "Browser capabilities",
     "\u7531\u5F53\u524D\u6D4F\u89C8\u5668\u51B3\u5B9A": "Depends on this browser",
     "\u67E5\u770B\u53EF\u8C03\u7528\u7684\u6D4F\u89C8\u5668\u64CD\u4F5C": "View available browser actions",
-    "emao_browser \u652F\u6301\u4E0B\u5217\u64CD\u4F5C\u3002\u5B9E\u9645\u6267\u884C\u6743\u9650\u6CBF\u7528 Agent \u7684\u914D\u7F6E\u3002": "emao_browser supports these actions. Your agent\u2019s permissions still apply.",
+    "\u9ED8\u8BA4\u5DE5\u5177\u4E3A observe \u548C execute\u3002\u6D89\u53CA\u8D39\u7528\u6216\u5BF9\u5916\u63D0\u4EA4\u65F6\uFF0C\u8BF7\u5728 Mori \u7A97\u53E3\u6838\u5BF9\u5E76\u786E\u8BA4\u3002\u4EE5\u4E0B\u4E3A\u517C\u5BB9\u6A21\u5F0F\u4E0B\u7684\u64CD\u4F5C\u3002": "The default tools are observe and execute. Review charges and external submissions in the Mori window. The actions below are for compatibility mode.",
+    "\u6B64\u6D4F\u89C8\u5668\u6682\u4E0D\u652F\u6301 Browser Use\u3002\u4EE5\u4E0B\u64CD\u4F5C\u4EC5\u4F9B\u663E\u5F0F\u542F\u7528\u7684\u517C\u5BB9\u6A21\u5F0F\u4F7F\u7528\u3002": "Browser Use is unavailable in this browser. These actions require explicit compatibility mode.",
     "\u65B0\u5BF9\u8BDD\u7684\u7F51\u9875\u5206\u4EAB\uFF0C\u4EE5\u53CA\u4FA7\u680F\u7684\u663E\u793A\u65B9\u5F0F\u3002": "Manage page sharing for new chats and customize the sidebar.",
     "\u5BF9\u8BDD": "Chat",
     "\u4FA7\u680F\u6253\u5F00\u65F6\u81EA\u52A8\u5F15\u7528\u5212\u9009\u7684\u6587\u5B57": "Quote selected text when the sidebar is open",
@@ -2160,6 +2161,7 @@
     "\u5207\u5230\u524D\u53F0": "Focus tab",
     "\u5173\u95ED\u9875\u9762": "Close page",
     "\u8BFB\u53D6\u7F51\u9875": "Read page",
+    "\u6267\u884C\u7F51\u9875\u7A0B\u5E8F": "Run browser program",
     "\u67E5\u627E\u5143\u7D20": "Find element",
     "\u622A\u56FE": "Screenshot",
     "\u586B\u5199": "Fill",
@@ -17200,6 +17202,8 @@ Please report this to https://github.com/markedjs/marked.`;
     "download_url"
   ]);
   var ACTION_LABELS = {
+    observe: "\u8BFB\u53D6\u7F51\u9875",
+    execute: "\u6267\u884C\u7F51\u9875\u7A0B\u5E8F",
     browsers: "\u67E5\u627E\u6D4F\u89C8\u5668",
     bind: "\u7ED1\u5B9A\u6D4F\u89C8\u5668",
     unbind: "\u89E3\u9664\u7ED1\u5B9A",
@@ -17245,6 +17249,8 @@ Please report this to https://github.com/markedjs/marked.`;
     download_url: "\u4E0B\u8F7D\u6587\u4EF6"
   };
   var ACTION_ICONS = {
+    observe: "read",
+    execute: "tasks",
     browsers: "agent",
     bind: "link",
     unbind: "link",
@@ -17672,6 +17678,16 @@ Please report this to https://github.com/markedjs/marked.`;
     return null;
   }
   function parseCall(rawInput, hint = {}) {
+    const namedTool = /^(?:mcp__)?(?:emao[-_]browser|mori)(?:__|[.: ]+| · )(observe|execute)$/i;
+    const match = namedTool.exec(hint.name) ?? namedTool.exec(hint.title);
+    if (match) {
+      const input = typeof rawInput === "string" ? tryParseJson(rawInput) : rawInput;
+      const params = {};
+      for (const key2 of ["browserId", "taskId", "pageId", "operationId", "mode", "url"]) {
+        if (typeof input?.[key2] === "string") params[key2] = input[key2];
+      }
+      return { action: match[1].toLowerCase(), params, steps: [], more: 0, fromSource: false };
+    }
     const found = fromValue(rawInput, 0);
     if (!found) return null;
     const named = EMAO_NAME.test(`${hint.name ?? ""} ${hint.title ?? ""}`);
@@ -17802,6 +17818,15 @@ Please report this to https://github.com/markedjs/marked.`;
   }
   function summarizeResult({ action, data, text, failed }) {
     const source2 = isPlainObject(data) ? data : null;
+    if (action === "execute" && source2) {
+      if (source2.status === "confirmation_required") return { text: tr("\u9700\u8981\u786E\u8BA4"), tone: "warn" };
+      if (source2.status === "unknown") return { text: tr("\u672A\u80FD\u786E\u8BA4"), tone: "warn" };
+      if (source2.status === "stopped") return { text: clamp(source2.message || errorText(source2) || tr("\u5DF2\u505C\u6B62"), 200), tone: "error" };
+      if (source2.status === "completed") return { text: tr("\u5DF2\u5B8C\u6210"), tone: "ok" };
+    }
+    if (action === "observe" && Array.isArray(source2?.observation?.elements)) {
+      return { text: tr("\u8BFB\u53D6 {0} \u4E2A\u63A7\u4EF6", source2.observation.elements.length), tone: "ok" };
+    }
     const error = source2 ? errorText(source2) : "";
     if (error) return { text: clamp(error, 200), tone: "error" };
     if (source2?.confirmationRequired) {

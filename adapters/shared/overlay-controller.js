@@ -153,7 +153,7 @@ export function createOverlayController(api, adapter, waitForBrowser = work => w
     void ready.catch(() => {});
   }
 
-  async function run(tabId, args, settings, work, signal, continuousClick = false) {
+  async function run(tabId, args, settings, work, signal, continuousClick = false, providerPoint) {
     if (args.action === 'screenshot') {
       if (args.showOverlay ?? !settings.hideOverlayOnScreenshot) {
         await states.get(tabId)?.queue;
@@ -196,6 +196,7 @@ export function createOverlayController(api, adapter, waitForBrowser = work => w
     if (drag || click) visual = { point: { x, y }, approach: drag };
     if (action === 'wheel') visual = { point: { x: x ?? 100, y: y ?? 100 } };
     if (action === 'scroll') visual = {};
+    if (providerPoint) visual = { point: providerPoint };
     const end = outcome => {
       if (current.ended) return;
       current.ended = true;
@@ -205,7 +206,7 @@ export function createOverlayController(api, adapter, waitForBrowser = work => w
     signal?.addEventListener('abort', abort, { once: true });
     try {
       if (visual) {
-        if (drag || click || action === 'wheel') visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, '读取前台标签页')).active;
+        if (providerPoint || drag || click || action === 'wheel') visual.wait = (await waitForBrowser(() => api.tabs.get(tabId), signal, '读取前台标签页')).active;
         const ready = draw(tabId, state, current, 0, visual);
         if (visual.wait && !await ready) throw Error('操作已取消。');
         else void ready.catch(() => {});

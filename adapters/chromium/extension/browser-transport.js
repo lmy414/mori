@@ -1,5 +1,7 @@
 // Private Browser Core page provider. Called only by the current authenticated
 // host socket after its ready message. Never accept commands from a page or an action.
+import { createBrowserApprovals } from './browser-approval-host.js';
+
 const commands = new Set([
   'Accessibility.enable', 'Accessibility.getFullAXTree',
   'DOM.enable', 'DOM.describeNode', 'DOM.getAttributes', 'DOM.getBoxModel', 'DOM.getContentQuads',
@@ -43,7 +45,8 @@ function eventParams(method, params) {
   return events.has(method) ? params : undefined;
 }
 
-export function createPageTransport({ api, lookup, attach, isPaused, taskTabs }) {
+export function createPageTransport({ api, lookup, attach, isPaused, taskTabs, overlay, settingsStore }) {
+  const approve = createBrowserApprovals(api);
   const pages = new Map();
   const channels = new Map();
   const emit = (port, fields) => {
@@ -59,6 +62,9 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
     if (channels.get(port.channel) !== port) return;
     channels.delete(port.channel);
     pages.delete(port.target.tabId);
+    port.approval?.finish(false);
+    port.visual?.controller.abort();
+    port.visual?.end.resolve({ stateChangeVerified: false });
     port.pending.clear();
     port.frames.clear();
     if (code) emit(port, { kind: 'closed', code });
@@ -72,7 +78,7 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
   function ensureLive(port, id) {
     if (channels.get(port.channel) !== port || !port.pending.has(id) || port.socket.readyState !== 1) throw error('ABORTED');
     if (isPaused()) throw error('BROWSER_USER_TAKEOVER');
-    taskTabs.guard(port.target, { identity: '', tabId: port.target.tabId });
+    taskTabs.guard(port.target, { identity: '', tabId: port.target.tabId, observing: port.observing });
   }
 
   async function guard(port, id) {
@@ -84,7 +90,8 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
         !web(page.url) || page.task?.sessionId !== sessionId || page.task?.taskId !== taskId) {
       throw error('TAB_NOT_CONTROLLED');
     }
-    if (page.task.paused || page.task.takenOver || page.task.reobserve) throw error('BROWSER_USER_TAKEOVER');
+    if (page.task.paused || page.task.takenOver || (page.task.reobserve && !port.observing)) throw error('BROWSER_USER_TAKEOVER');
+    return page;
   }
 
   async function enable(port, id) {
@@ -98,6 +105,35 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
     return { frames: [...port.frames.values()] };
   }
 
+  async function present(port, id, visual) {
+    if (visual.phase === 'end') {
+      const current = port.visual;
+      if (!current) return;
+      current.end.resolve({ stateChangeVerified: visual.verified });
+      return current.done;
+    }
+    if (port.visual) throw error('PRESENTATION_BUSY');
+    const { action, x, y, dx, dy, double } = visual;
+    if (!['click', 'fill', 'type', 'check', 'select', 'hover', 'press', 'wait', 'wheel'].includes(action)) {
+      throw error('INVALID_VISUAL');
+    }
+    const point = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+    const args = { action, x, y, dx, dy, double, sessionId: port.target.sessionId, taskId: port.target.taskId };
+    const settings = await settingsStore.read();
+    ensureLive(port, id);
+    const current = { controller: new AbortController(), end: Promise.withResolvers() };
+    port.visual = current;
+    const started = Promise.withResolvers();
+    const { tabId } = port.target;
+    current.done = overlay.run(tabId, args, settings, () => taskTabs.duringAction(tabId, args, () => {
+      started.resolve();
+      return current.end.promise;
+    }), current.controller.signal, true, point).catch(cause => started.reject(cause)).finally(() => {
+      if (port.visual === current) port.visual = null;
+    });
+    return started.promise;
+  }
+
   async function handle(socket, data) {
     const { channel, id, kind, method, params, sessionId } = data;
     if (typeof channel !== 'string' || !channel) return;
@@ -105,7 +141,11 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
     if (port && port.socket !== socket) return;
     if (kind === 'close') { if (port) release(port); return; }
     if (!id || typeof id !== 'string') return;
-    if (kind === 'cancel') { port?.pending.delete(id); return; }
+    if (kind === 'cancel') {
+      if (port?.approval?.id === id) port.approval.finish(false);
+      port?.pending.delete(id);
+      return;
+    }
     if (kind === 'open') {
       const target = data.target;
       if (port || !Number.isSafeInteger(target?.tabId) || pages.has(target.tabId) || !target.sessionId ||
@@ -113,7 +153,7 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
         emit({ socket, channel }, { id, error: { code: 'TAB_NOT_CONTROLLED', message: 'Invalid or busy task page.' } });
         return;
       }
-      port = { socket, channel, target, frames: new Map(), pending: new Set() };
+      port = { socket, channel, target, observing: data.observing === true, frames: new Map(), pending: new Set() };
       pages.set(target.tabId, port);
       channels.set(channel, port);
     }
@@ -122,8 +162,24 @@ export function createPageTransport({ api, lookup, attach, isPaused, taskTabs })
     let dispatched = false;
     try {
       let result;
-      if (kind === 'open' || kind === 'reset') {
+      if (port.observing && (kind === 'approval' || kind === 'visual' ||
+          (kind === 'command' && /^(?:Input\.|Page\.(?:navigate|reload|handleJavaScriptDialog))/.test(method)))) {
+        throw error('BROWSER_USER_TAKEOVER');
+      }
+      if (kind === 'observed' && port.observing) {
+        await guard(port, id);
+        await taskTabs.observed(port.target.tabId);
+        port.observing = false;
+        await guard(port, id);
+      } else if (kind === 'open' || kind === 'reset') {
         result = await enable(port, id);
+      } else if (kind === 'approval') {
+        const page = await guard(port, id);
+        result = await approve(port, id, page, data.label);
+        await guard(port, id);
+      } else if (kind === 'visual') {
+        if (data.visual?.phase !== 'end') await guard(port, id);
+        result = await present(port, id, data.visual);
       } else {
         if (kind !== 'command' || !commands.has(method) || (method === 'Page.navigate' && !web(params?.url))) {
           throw error('UNSUPPORTED_COMMAND');

@@ -654,7 +654,10 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     };
     const attrs = {};
     const list = element.attributes;
-    for (let index = 0; index < list.length; index += 1) attrs[list[index].name] = bound('@' + list[index].name, attributeOf(element, list[index].name));
+    for (let index = 0; index < list.length; index += 1) {
+      const name = list[index].name;
+      if (['href', 'title', 'alt', 'role', 'aria-label'].includes(name)) attrs[name] = bound('@' + name, attributeOf(element, name));
+    }
     const copy = {
       attrs,
       text: bound('text', textOf(element, false)),
@@ -1095,7 +1098,30 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     return { ok: true, rows, total: matches.length, truncated: index < matches.length };
   };
 
+  // Mori: bounded live regions and available select choices supplement the
+  // compact interactive tree, which does not contain non-actionable results.
+  const feedback = () => {
+    const status = [];
+    for (const node of document.querySelectorAll('output,[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]')) {
+      if (status.length >= 6) break;
+      if (!isVisible(node) || credential(node)) continue;
+      const text = norm(textOf(node, true)).slice(0, 400);
+      if (text && !status.includes(text)) status.push(text);
+    }
+    const choices = [];
+    for (const node of document.querySelectorAll('select')) {
+      if (choices.length >= 8) break;
+      if (!isVisible(node) || credential(node)) continue;
+      const options = Array.prototype.slice.call(node.options).filter(option => !option.closest('[hidden]')).slice(0, 15).map(option => ({
+        label: norm(option.label).slice(0, 100), value: String(option.value).slice(0, 100),
+        selected: option.selected, disabled: option.matches(':disabled'),
+      }));
+      choices.push({ name: nameOf(node, roleOf(node)).slice(0, 120), options });
+    }
+    return { status, choices, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
+  };
   const run = async () => {
+    if (request.kind === 'feedback') return { ok: true, feedback: feedback() };
     if (request.kind === 'page') return pageInfo();
     const matches = resolveChain(request.chain);
     switch (request.kind) {
@@ -1121,6 +1147,23 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
         return probe(element, request.checks);
       case 'explain':
         return { ok: true, ...explainBlock(element, request.reason) };
+      case 'reviewTarget': {
+        const role = roleOf(element);
+        const control = element.closest('button, input, [role=button], a[href]') || element.closest('label')?.control || element;
+        const type = String(control.type || '').toLowerCase();
+        const form = control.form && control.form.localName === 'form' ? control.form : null;
+        const sensitive = credential(control) || type === 'file' || type === 'hidden' ||
+          /(?:^|\s)(?:cc-\S+|webauthn)(?:\s|$)/i.test(control.autocomplete || '');
+        const rect = rootRect(element);
+        return {
+          ok: true, sensitive, role, type,
+          name: sensitive ? '' : norm(nameOf(control, roleOf(control)) || control.title || '').slice(0, 300),
+          submits: Boolean(form && (type === 'submit' || type === 'image')),
+          formMethod: form ? (control.getAttribute('formmethod') || form.method).toLowerCase() : undefined,
+          formAction: form ? control.getAttribute('formaction') || form.action : undefined,
+          ...linkOf(control), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+        };
+      }
       case 'prepareFill': {
         const state = await probe(element, { enabled: true, editable: true });
         return state.ok ? prepareFill(element, request.value) : state;

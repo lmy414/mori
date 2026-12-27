@@ -20,7 +20,7 @@ async function newSession(params) {
   const env = Object.fromEntries(server.env.map(({ name, value }) => [name, value]));
   assert.ok(env.EMAO_AGENT_SESSION_ID && env.EMAO_BROWSER_STATE_DIR);
   const transport = new StdioClientTransport({ command: server.command, args: process.env.MORI_VERBOSE_MCP ? [process.env.MORI_VERBOSE_MCP] : server.args,
-    env: { ...process.env, ...env } });
+    env: { ...process.env, ...env, ...(!process.env.MORI_FIXTURE_PROGRAMS && { MORI_BROWSER_TOOLS: 'legacy' }) } });
   const client = new Client({ name: 'Mori latency fixture', version: '1' });
   const createdAt = now();
   try {
@@ -60,7 +60,9 @@ async function executePlan(sessionId, params) {
     const toolCallId = `${plan.id}-${report.calls.length}`;
     send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'tool_call', toolCallId, title: args.action, status: 'in_progress', kind: 'execute' } } });
     try {
-      const result = await session.client.callTool({ name: 'emao_browser', arguments: args }, undefined, { signal: controller.signal, timeout: 90000 });
+      const { action, ...input } = args;
+      const call = process.env.MORI_FIXTURE_PROGRAMS ? { name: action, arguments: input } : { name: 'emao_browser', arguments: args };
+      const result = await session.client.callTool(call, undefined, { signal: controller.signal, timeout: 90000 });
       record.isError = !!result.isError;
       record.bytes = Buffer.byteLength(JSON.stringify(result));
       if (result.isError) throw Error(result.content[0].text);
