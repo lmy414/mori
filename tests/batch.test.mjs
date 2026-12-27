@@ -415,7 +415,7 @@ async function fakeBridge(t) {
 
 async function connectFakeMcp(t, { stateDir, defaultBrowser = '', envSession } = {}) {
   const client = new Client({ name: 'batch-test-client', version: '1.0.0' });
-  const env = { EMAO_BROWSER_STATE_DIR: stateDir, EMAO_BROWSER_DEFAULT_BROWSER: defaultBrowser };
+  const env = { MORI_BROWSER_TOOLS: 'legacy', EMAO_BROWSER_STATE_DIR: stateDir, EMAO_BROWSER_DEFAULT_BROWSER: defaultBrowser };
   if (envSession !== undefined) env.EMAO_AGENT_SESSION_ID = envSession;
   const transport = new StdioClientTransport({
     command: process.execPath,

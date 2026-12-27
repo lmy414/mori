@@ -57,6 +57,7 @@ const MAX_OBSERVE_ELEMENTS = 300;
 /** What Browser Core's session lends the ops; everything else they do in the page. */
 export interface BrowserProgramHost {
   readonly state: BrowserSessionState;
+  readonly reviewTarget?: (op: ProgramOp, facts: ProgramPageResponse, signal?: AbortSignal) => Promise<boolean>;
   dispatchMouse(
     x: number,
     y: number,
@@ -124,6 +125,38 @@ export class BrowserProgramOps {
 
   /** Runs one op inside the session gate; the result follows the Browser Core result shape. */
   async run(op: ProgramOp): Promise<Record<string, unknown>> {
+    let recheck: ((node?: ProgramPinnedNode) => Promise<void>) | undefined;
+    // Resolve approval facts from the actual control. Guest labels and page text
+    // cannot confer permissions. Check again if presentation yielded to the page.
+    if (
+      this.host.reviewTarget && 'target' in op && op.target &&
+      ['click', 'dblclick', 'check', 'uncheck', 'selectOption', 'type', 'fill', 'press'].includes(op.op)
+    ) {
+      const facts = await retryUntilOk(
+        this.state, op.target, { kind: 'reviewTarget' }, this.actionTimeout(op),
+      );
+      const pinned = await pinLocatorNode(this.state, op.target);
+      if (!pinned || !(await this.host.reviewTarget(op, { ...facts, ...pinned }, this.state.commandSignal))) {
+        throw new BrowserProgramError('BROWSER_CONTROL_DISABLED', 'The action needs user review.');
+      }
+      const target = op.target;
+      const identity = (value: ProgramPageResponse) => JSON.stringify([
+        value.sensitive, value.name, value.href, value.role, value.type,
+        value.submits, value.formMethod, value.formAction,
+      ]);
+      recheck = async (node) => {
+        const fresh = node ?? await pinLocatorNode(this.state, target);
+        if (fresh?.backendNodeId !== pinned.backendNodeId || fresh.sessionId !== pinned.sessionId) {
+          throw new BrowserProgramError('STALE_ELEMENT_REF', 'The control changed during review.');
+        }
+        const current = await callAtBackendNode(
+          this.state, pinned.backendNodeId, { kind: 'reviewTarget', chain: [] }, { sessionId: pinned.sessionId },
+        );
+        if (!current.ok || identity(current) !== identity(facts)) {
+          throw new BrowserProgramError('STALE_ELEMENT_REF', 'The reviewed action changed.');
+        }
+      };
+    }
     // Mori: a field may accept focus or a value behind a modal. Check the hit
     // path through its enclosing frames before any focus or mutation.
     if (
@@ -136,6 +169,7 @@ export class BrowserProgramOps {
         { kind: 'probe', checks: { enabled: true, pointer: true } },
         this.actionTimeout(op),
       );
+      await recheck?.();
     }
     switch (op.op) {
       case 'goto':
@@ -146,12 +180,12 @@ export class BrowserProgramOps {
         return this.reload(op.wait ?? 'load', op.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS);
       case 'click':
       case 'dblclick':
-        return this.click(op.target, op.op === 'dblclick' ? 2 : 1, this.actionTimeout(op));
+        return this.click(op.target, op.op === 'dblclick' ? 2 : 1, this.actionTimeout(op), recheck);
       case 'hover':
         return this.hover(op.target, this.actionTimeout(op));
       case 'check':
       case 'uncheck':
-        return this.setChecked(op.target, op.op === 'check', this.actionTimeout(op));
+        return this.setChecked(op.target, op.op === 'check', this.actionTimeout(op), recheck);
       case 'fill':
         return this.fill(op.target, op.value, this.actionTimeout(op));
       case 'type':
@@ -159,7 +193,7 @@ export class BrowserProgramOps {
       case 'press':
         return this.press(op.target, op.key, this.actionTimeout(op));
       case 'selectOption':
-        return this.selectOption(op.target, op.values, this.actionTimeout(op), op.byLabel);
+        return this.selectOption(op.target, op.values, this.actionTimeout(op), op.byLabel, recheck);
       case 'read':
         return this.read(op.target, op.what, this.actionTimeout(op));
       case 'readAll':
@@ -388,6 +422,7 @@ export class BrowserProgramOps {
     clickCount: number,
     pinned: ProgramPinnedNode | undefined,
     labelFallback = false,
+    recheck?: () => Promise<void>,
   ): Promise<void> {
     if (!pinned) throw notActionable(describeProgramLocator(target), 'unstable', 0);
     const { x, y } = pointerPoint(located);
@@ -414,6 +449,7 @@ export class BrowserProgramOps {
       ) {
         throw notActionable(describeProgramLocator(target), 'unstable', 0);
       }
+      await recheck?.();
       await this.host.dispatchMouse(x, y, 'mousePressed', { button: 'left', clickCount: current });
       await this.host.dispatchMouse(x, y, 'mouseReleased', { button: 'left', clickCount: current });
     }
@@ -450,6 +486,7 @@ export class BrowserProgramOps {
     target: ProgramLocator,
     clickCount: number,
     timeoutMs: number,
+    recheck?: () => Promise<void>,
   ): Promise<Record<string, unknown>> {
     const located = await retryUntilOk(
       this.state,
@@ -461,7 +498,7 @@ export class BrowserProgramOps {
     await ensureMainFrameKnown(this.state);
     const watch = watchMainFrameNavigation(this.state);
     try {
-      await this.pointerClick(target, located, clickCount, await pinLocatorNode(this.state, target));
+      await this.pointerClick(target, located, clickCount, await pinLocatorNode(this.state, target), false, recheck);
       const facts = await watch.settle();
       return {
         ...this.writeResult(facts),
@@ -493,6 +530,7 @@ export class BrowserProgramOps {
     target: ProgramLocator,
     checked: boolean,
     timeoutMs: number,
+    recheck?: () => Promise<void>,
   ): Promise<Record<string, unknown>> {
     const before = await retryUntilOk(this.state, target, { kind: 'checkState' }, timeoutMs);
     if (before.checkable !== true) {
@@ -540,7 +578,7 @@ export class BrowserProgramOps {
     // reading back a control that is gone.
     const watch = watchMainFrameNavigation(this.state);
     try {
-      await this.pointerClick(target, located, 1, pinned, true);
+      await this.pointerClick(target, located, 1, pinned, true, recheck);
       const facts = await watch.settle();
       if (facts.detected && !facts.sameDocument) return this.writeResult(facts, { checked });
     } finally {
@@ -755,6 +793,7 @@ export class BrowserProgramOps {
     values: readonly string[],
     timeoutMs: number,
     byLabel = false,
+    recheck?: (node: ProgramPinnedNode) => Promise<void>,
   ): Promise<Record<string, unknown>> {
     const startedAt = Date.now();
     const deadline = startedAt + timeoutMs;
@@ -778,6 +817,9 @@ export class BrowserProgramOps {
       if (refused.code !== 'SELECT_OPTION_NOT_FOUND' || mutation?.ambiguousValues?.length || Date.now() >= deadline) return refused;
       await delay(Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())), this.state.commandSignal);
     }
+    // Compare the exact node and frame used for the mutation with the original
+    // review. A fresh locator resolution could point at a different control.
+    await recheck?.(pinned);
     // A select whose change handler loads another URL (sort or page-size
     // pickers) navigates right after the selection: report it like a click.
     const watch = watchMainFrameNavigation(this.state);
@@ -902,6 +944,8 @@ export class BrowserProgramOps {
       value: {
         rows: page.rows ?? [],
         totalRows: page.totalRows ?? 0,
+        // Mori reports cut cells separately from pages the guest fetches automatically.
+        ...(Array.isArray(page.truncatedCells) && page.truncatedCells.length ? { truncated: true } : {}),
         ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
       },
     };
@@ -989,6 +1033,7 @@ export class BrowserProgramOps {
       };
     });
     const semanticTree = isRecord(page.semanticTree) ? page.semanticTree : undefined;
+    const live = await callProgramPage(this.state, { kind: 'feedback' });
     return {
       success: true,
       url: page.url,
@@ -997,6 +1042,7 @@ export class BrowserProgramOps {
         url: page.url,
         title: page.title,
         elements: compact,
+        feedback: live.feedback,
         ...(page.truncated === true ? { truncated: true } : {}),
         ...(mode === 'outline' && Array.isArray(semanticTree?.roots)
           ? { outline: renderOutline(semanticTree.roots) }

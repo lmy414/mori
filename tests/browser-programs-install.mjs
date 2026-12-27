@@ -20,6 +20,10 @@ async function probe() {
   assert.equal(require(`${variant}/package.json`).version, '0.31.0');
   assert.ok(WebAssembly.validate(await readFile(wasm)));
   const notices = new URL('../../vendor/', entry);
+  const { createGuideDelivery } = await import(new URL('guidance.mjs', entry));
+  const { programGuide } = createGuideDelivery()('pack', { ok: true }).structuredContent;
+  assert.equal(programGuide, await readFile(new URL('guide.md', entry), 'utf8'));
+  assert.equal(programGuide.match(/\x60{3}js\n/g)?.length, 6);
   const license = await readFile(path.join(path.dirname(require.resolve(`${variant}/package.json`)), 'LICENSE'));
   assert.deepEqual(await readFile(new URL('quickjs-LICENSE.txt', notices)), license);
   assert.match(await readFile(new URL('minimax-code/LICENSE', notices), 'utf8'), /Copyright \(c\) 2026 MiniMax Code/);

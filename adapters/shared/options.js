@@ -290,6 +290,8 @@ import { createTheme } from './theme.js';
     renderFeatures(value.features);
     const names = Array.isArray(value.capabilities) ? [...new Set(['browsers', 'batch', ...value.capabilities])] : [];
     $('toolList').hidden = !names.length;
+    $('browserUseHint').hidden = value.features?.browserUse !== 1;
+    $('browserUseUnavailable').hidden = !$('browserUseHint').hidden;
     setText($('toolNames'), names.join(' · '));
     renderDiagnostics();
   }

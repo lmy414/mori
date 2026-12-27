@@ -12,6 +12,7 @@ const KNOWN_ACTIONS = new Set([
 ]);
 
 const ACTION_LABELS = {
+  observe: '读取网页', execute: '执行网页程序',
   browsers: '查找浏览器', bind: '绑定浏览器', unbind: '解除绑定', status: '查看状态',
   batch: '批量操作', task_end: '结束任务', task_keep: '保留页面', task_pause: '接管任务',
   task_cleanup: '清理临时页', task_touch: '等待用户', open_browser: '唤醒浏览器',
@@ -26,6 +27,7 @@ const ACTION_LABELS = {
 };
 
 const ACTION_ICONS = {
+  observe: 'read', execute: 'tasks',
   browsers: 'agent', bind: 'link', unbind: 'link', status: 'sliders', batch: 'tasks',
   task_end: 'close', task_keep: 'keep', task_pause: 'hand', task_cleanup: 'trash',
   task_touch: 'history', open_browser: 'agent', list_pages: 'page', tabs: 'page',
@@ -420,6 +422,16 @@ function fromValue(value, depth) {
  * @returns {{action: string, params: object, steps: object[], more: number, fromSource: boolean} | null}
  */
 export function parseCall(rawInput, hint = {}) {
+  const namedTool = /^(?:mcp__)?(?:emao[-_]browser|mori)(?:__|[.: ]+| · )(observe|execute)$/i;
+  const match = namedTool.exec(hint.name) ?? namedTool.exec(hint.title);
+  if (match) {
+    const input = typeof rawInput === 'string' ? tryParseJson(rawInput) : rawInput;
+    const params = {};
+    for (const key of ['browserId', 'taskId', 'pageId', 'operationId', 'mode', 'url']) {
+      if (typeof input?.[key] === 'string') params[key] = input[key];
+    }
+    return { action: match[1].toLowerCase(), params, steps: [], more: 0, fromSource: false };
+  }
   const found = fromValue(rawInput, 0);
   if (!found) return null;
   const named = EMAO_NAME.test(`${hint.name ?? ''} ${hint.title ?? ''}`);
@@ -552,6 +564,15 @@ function genericSummary(source) {
  */
 export function summarizeResult({ action, data, text, failed }) {
   const source = isPlainObject(data) ? data : null;
+  if (action === 'execute' && source) {
+    if (source.status === 'confirmation_required') return { text: tr('需要确认'), tone: 'warn' };
+    if (source.status === 'unknown') return { text: tr('未能确认'), tone: 'warn' };
+    if (source.status === 'stopped') return { text: clamp(source.message || errorText(source) || tr('已停止'), 200), tone: 'error' };
+    if (source.status === 'completed') return { text: tr('已完成'), tone: 'ok' };
+  }
+  if (action === 'observe' && Array.isArray(source?.observation?.elements)) {
+    return { text: tr('读取 {0} 个控件', source.observation.elements.length), tone: 'ok' };
+  }
   const error = source ? errorText(source) : '';
   if (error) return { text: clamp(error, 200), tone: 'error' };
   if (source?.confirmationRequired) {

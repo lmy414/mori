@@ -4,6 +4,8 @@
 
 想让本地客户端接着侧栏里的话题继续工作，需要通过 Mori 的 ACP 代理加入同一会话。只想操作已登录的网页，可以直接[配置 MCP 连接器](mcp.md)。两种方式都需要[本机服务和扩展](installation.md)。
 
+`pi-acp 0.0.36` 可恢复聊天，但不会把会话的 MCP 配置转交给 Pi。单独配置的 Pi MCP 服务无法继承侧栏的任务归属。详见[客户端核验](browser-guidance.md)。
+
 ## 在两个入口接续对话
 
 1. 在侧栏[选择 Agent](usage.md#选择-agent) 和工作目录。用 `@` 添加网页，发出第一条消息，让会话出现在历史列表中。
@@ -53,7 +55,7 @@ node C:/Tools/mori/bin/emao-browser.mjs acp opencode
 
 独立 MCP 客户端若没有传入可识别的会话信息，同一进程中的调用会共用默认会话。需要隔离任务时，传入不同的 `taskId`。浏览器绑定仍按会话生效，详见[本地通信协议](protocol.md#会话与任务标识)。
 
-扩展重启后，请重新调用 `browsers` 和 `list_pages`，用返回的 `id` 作为 `browserId` 和 `pageId`，再用 `snapshot` 获取新的版本和元素引用。
+扩展重启后，先用 [`observe`](mcp.md#默认工具) 重新确认受控任务页。不要复用分享预览里的标识。兼容模式可用 `browsers`、`list_pages` 和 `snapshot` 更新标识与引用。
 
 ## 批量操作与回收
 

@@ -233,7 +233,7 @@ export function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeo
 
   // Called before an action is dispatched to a page. Legacy calls without a
   // session keep their previous behaviour.
-  function guard(a, { identity = '', tabId } = {}) {
+  function guard(a, { identity = '', tabId, observing = false } = {}) {
     const sessionId = text(a?.sessionId);
     if (!sessionId) return;
     const key = keyOf(identity, sessionId, text(a?.taskId) ?? 'default');
@@ -245,7 +245,7 @@ export function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeo
     if (tasks.get(record.taskKey)?.paused) throw Error('TASK_PAUSED：用户已接管该页面。');
     if (record.taskKey !== key && !record.keep && tasks.has(record.taskKey)) throw Error('TASK_MISMATCH：该页属于其他任务，请检查 taskId。');
     if (record.takenOver) throw Error('PAGE_TAKEN_OVER：用户已接管该页面，自动化已停止派发操作。');
-    if (record.reobserve) throw Error('TASK_RESUMED：用户已交还页面，请先 snapshot 重新观察页面再继续。');
+    if (record.reobserve && !observing) throw Error('TASK_RESUMED：用户已交还页面，请先 snapshot 重新观察页面再继续。');
   }
 
   function observed(tabId) {

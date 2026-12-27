@@ -654,7 +654,10 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     };
     const attrs = {};
     const list = element.attributes;
-    for (let index = 0; index < list.length; index += 1) attrs[list[index].name] = bound('@' + list[index].name, attributeOf(element, list[index].name));
+    for (let index = 0; index < list.length; index += 1) {
+      const name = list[index].name;
+      if (['href', 'title', 'alt', 'role', 'aria-label'].includes(name)) attrs[name] = bound('@' + name, attributeOf(element, name));
+    }
     const copy = {
       attrs,
       text: bound('text', textOf(element, false)),
@@ -1095,7 +1098,48 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
     return { ok: true, rows, total: matches.length, truncated: index < matches.length };
   };
 
+  // Mori: bounded live regions and available select choices supplement the
+  // compact interactive tree, which does not contain non-actionable results.
+  const visibleStatus = () => {
+    const status = [];
+    let truncated = false;
+    for (const node of document.querySelectorAll('output,[role="status"],[role="alert"],[aria-live="polite"],[aria-live="assertive"]')) {
+      if (!isVisible(node) || credential(node)) continue;
+      const text = norm(textOf(node, true));
+      if (!text || status.includes(text)) continue;
+      if (status.length >= 6) { truncated = true; break; }
+      if (text.length > 400) truncated = true;
+      const sample = text.slice(0, 400);
+      if (!status.includes(sample)) status.push(sample);
+    }
+    return { status, ...(truncated && { statusTruncated: true }) };
+  };
+  const feedback = () => {
+    let truncated = false;
+    const clip = (text, limit) => {
+      if (text.length > limit) truncated = true;
+      return text.slice(0, limit);
+    };
+    const choices = [];
+    for (const node of document.querySelectorAll('select')) {
+      if (!isVisible(node) || credential(node)) continue;
+      if (choices.length >= 8) { truncated = true; break; }
+      const options = [];
+      for (const option of node.options) {
+        if (option.closest('[hidden]')) continue;
+        if (options.length >= 15) { truncated = true; break; }
+        options.push({
+          label: clip(norm(option.label), 100), value: clip(String(option.value), 100),
+          selected: option.selected, disabled: option.matches(':disabled'),
+        });
+      }
+      choices.push({ name: clip(nameOf(node, roleOf(node)), 120), options });
+    }
+    return { ...visibleStatus(), choices, ...(truncated && { choicesTruncated: true }),
+      busy: Boolean(document.querySelector('[aria-busy="true"]')) };
+  };
   const run = async () => {
+    if (request.kind === 'feedback') return { ok: true, feedback: feedback() };
     if (request.kind === 'page') return pageInfo();
     const matches = resolveChain(request.chain);
     switch (request.kind) {
@@ -1121,6 +1165,26 @@ export const PROGRAM_PAGE_SOURCE = String.raw`function (request, selectMutation)
         return probe(element, request.checks);
       case 'explain':
         return { ok: true, ...explainBlock(element, request.reason) };
+      case 'reviewTarget': {
+        const role = roleOf(element);
+        const control = element.closest('button, input, [role=button], a[href]') || element.closest('label')?.control || element;
+        const type = String(control.type || '').toLowerCase();
+        const form = control.form && control.form.localName === 'form' ? control.form : null;
+        const sensitive = credential(control) || type === 'file' || type === 'hidden' ||
+          /(?:^|\s)(?:cc-\S+|webauthn)(?:\s|$)/i.test(control.autocomplete || '');
+        const rect = rootRect(element);
+        return {
+          ok: true, sensitive, role, type,
+          // Compare like-for-like with the later top-level feedback sample.
+          ...(window === window.top && control.ownerDocument === document && request.chain.length
+            ? { priorStatus: visibleStatus() } : {}),
+          name: sensitive ? '' : norm(nameOf(control, roleOf(control)) || control.title || '').slice(0, 300),
+          submits: Boolean(form && (type === 'submit' || type === 'image')),
+          formMethod: form ? (control.getAttribute('formmethod') || form.method).toLowerCase() : undefined,
+          formAction: form ? control.getAttribute('formaction') || form.action : undefined,
+          ...linkOf(control), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+        };
+      }
       case 'prepareFill': {
         const state = await probe(element, { enabled: true, editable: true });
         return state.ok ? prepareFill(element, request.value) : state;

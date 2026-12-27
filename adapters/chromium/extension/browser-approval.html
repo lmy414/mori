@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Mori</title>
+  <link rel="stylesheet" href="vendor/tone.css">
+  <link rel="stylesheet" href="mori.css">
+  <style>
+    main { margin: auto; padding: 22px; max-width: 34rem; display: grid; gap: 16px; font-size: 14px; }
+    header, footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { font-size: 17px; font-weight: 600; }
+    dl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 14px; }
+    dt { color: var(--muted); font-size: 13px; }
+    dd { overflow-wrap: anywhere; font-weight: 600; unicode-bidi: isolate; }
+    dd + dt { margin-top: 10px; }
+    footer { justify-content: flex-end; }
+    button.tone-btn { min-height: 36px; padding: 0 16px; }
+  </style>
+  <script defer src="browser-approval.js"></script>
+</head>
+<body>
+  <main>
+    <header><img class="brand" src="icon.svg" width="28" height="28" alt="Mori"><h1 id="title"></h1></header>
+    <dl>
+      <dt id="siteLabel"></dt><dd dir="ltr" id="site"></dd>
+      <dt id="targetLabel"></dt><dd dir="auto" id="target"></dd>
+    </dl>
+    <p id="warning" role="status"></p>
+    <footer>
+      <button type="button" class="tone-btn" id="cancel" autofocus></button>
+      <button type="button" class="tone-btn tone-btn-primary" id="allow" disabled></button>
+    </footer>
+  </main>
+</body>
+</html>

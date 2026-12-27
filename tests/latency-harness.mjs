@@ -29,10 +29,10 @@ async function edgeExecutable() {
   throw Error('Microsoft Edge executable not found');
 }
 
-async function launchEdge(runDir, headless) {
+async function launchEdge(runDir, headless, extension) {
   const executable = await edgeExecutable();
   const profile = path.join(runDir, 'profile');
-  const child = spawn(executable, ['--remote-debugging-pipe', '--enable-unsafe-extension-debugging', '--disable-sync',
+  const child = spawn(executable, ['--remote-debugging-pipe', '--load-extension=' + extension, '--disable-sync',
     '--no-first-run', '--no-default-browser-check', '--lang=en-US', '--window-size=1320,940', '--force-device-scale-factor=1',
     ...(headless ? ['--headless=new'] : []), `--user-data-dir=${profile}`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: headless });
@@ -138,12 +138,14 @@ export async function createLatencyHarness({ name, html, headless = false, warmS
   }
   try {
     broker = await startBroker(stateDir, { warmSessions, separateBroker });
-    edge = await launchEdge(runDir, headless);
     const extension = await isolatedChromiumExtension(runDir, source);
-    const { id } = await edge.cdp('Extensions.loadUnpacked', { path: extension });
+    edge = await launchEdge(runDir, headless, extension);
     const targets = async () => (await edge.cdp('Target.getTargets', { filter: [{}] })).targetInfos;
     const targetFor = (url, type) => until(async () => (await targets()).find(target => target.url === url && (!type || target.type === type)), `target ${url}`);
-    const worker = await edge.attach((await targetFor(`chrome-extension://${id}/bridge.js`, 'service_worker')).targetId);
+    const background = await until(async () => (await targets()).find(t =>
+      t.type === 'service_worker' && /^chrome-extension:\/\/[a-p]{32}\/bridge\.js$/.test(t.url)), 'Mori service worker');
+    const id = new URL(background.url).hostname;
+    const worker = await edge.attach(background.targetId);
     await until(() => worker.evaluate('typeof chrome!=="undefined"&&!!chrome.storage?.local'), 'extension storage');
     await worker.evaluate(`chrome.storage.local.set(${JSON.stringify({ endpoint: { port: broker.port, token: broker.token }, emaoDefaultAgent: agents[0]?.id,
       emaoLanguage: 'en-US', overlay: true, pointerMotion: 'smooth', showPresenceBar: true, ...settings })})`);
@@ -179,7 +181,7 @@ export async function createLatencyHarness({ name, html, headless = false, warmS
       const panel = await edge.attach(target.targetId);
       await worker.evaluate(`chrome.tabs.remove(${options.tabId}).then(()=>true)`);
       await edge.cdp('Target.activateTarget', { targetId: page.targetId });
-      await until(() => panel.evaluate('document.querySelector("#status")?.dataset.state==="connected"&&document.querySelector("#agentButton")?.innerText.includes("Latency fixture")'), 'connected native sidebar');
+      await until(() => panel.evaluate(`document.querySelector("#status")?.dataset.state==="connected"&&document.querySelector("#agentButton")?.innerText.includes(${JSON.stringify(agents[0].name)})`), 'connected native sidebar');
       return panel;
     }
     return { runDir, stateDir, url, broker, edge, extensionId: id, worker, page, browserId, request, info, createPage,

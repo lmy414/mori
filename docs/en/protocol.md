@@ -33,6 +33,16 @@ Requests carry a string `id`, a string `method` and optional `params`. For examp
 
 Successful `new` and `join` requests subscribe the connection to the returned `sessionId`. Extension connections subscribe to one session at a time and cannot supply local commands through `mcpServers`. The methods `prompt`, `cancel`, `permission`, `config` and `mode` require a subscription. `detach` removes the subscription. Use `preview` for cached history and `organize` for titles, pins, archives and local removal. `pages` lists associated pages. `task` accepts `task_keep`, `task_pause` and `task_cleanup`.
 
+### Browser Use
+
+The default MCP tools `observe` and `execute` call `browser_use_observe` and `browser_use_execute` with a server-bound session. Existing identity checks apply. The Chromium extension must advertise both `browserUse: 1` and `browserTransport: 1`. Debugger traffic, visual events, handback observations and one-time approvals use the private connection. MCP accepts no debugging methods or channel IDs.
+
+`execute` returns `status`, `operationId`, `ops`, `writes` and available results. Status is `completed`, `stopped`, `confirmation_required` or `unknown`. The state directory holds a separate `browser-use/program-journal.json` with hashes, counts, times and status only. A restart loses the full result. A known operation ID cannot replay within the 15-minute retention window.
+
+MCP serves `observe({guide:true})` locally. It accepts no other parameters. Ordinary observations may include `programGuide`. A new binding reports `programState: "empty"` on observation and `initialProgramState: "empty"` on first execution. Changing bindings clears program state. A preview labeled `source: "shared-preview"` grants no control. For a `pi-acp 0.0.36` handshake the session response includes `browserMcpUnavailable: true` so the sidebar can explain the forwarding limitation.
+
+When `feedback.statusChange` is `updated`, `newStatusIndices` identifies new status text since action review. Check relevance to the actual goal. The other values (`unchanged`, `busy`, `unsettled`, `uncompared`) cannot establish a new result. `feedback.statusTruncated`, `feedback.choicesTruncated` and `feedback.priorStatusTruncated` mark a clipped status or choice sample, separately from the tree `truncated` flag; no new text is inferred then, `statusChange` is `uncompared`, and missing in a sample is not absent. See the [guide comparison](browser-guidance.md) for optional `warnings` and recovery. Verify an approved step separately with a read.
+
 ### Session and task identifiers
 
 The MCP server uses `EMAO_AGENT_SESSION_ID` first, then `_meta["ai.opencode/sessionID"]`, then a UUID generated at process startup. `bind` and `unbind` use this ID to manage the default browser. Conversations sharing one process without session metadata share a binding. An ACP session tied to one browser identity cannot switch identities by passing another `browserId`.

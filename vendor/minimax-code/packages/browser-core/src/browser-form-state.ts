@@ -10,7 +10,7 @@ import type { DOMSnapshotResult } from './cdp-helper-contracts.js';
  * autocomplete tokens the host's authentication redaction treats as secrets.
  */
 export const SECRET_AUTOCOMPLETE_PATTERN =
-  /(?:^|\s)(?:current-password|new-password|one-time-code)(?:\s|$)/u;
+  /(?:^|\s)(?:current-password|new-password|one-time-code|cc-\S+|webauthn)(?:\s|$)/u;
 
 const MAX_FORM_VALUE_LENGTH = 300;
 
@@ -84,7 +84,7 @@ export function readSnapshotFormStates(
  * Name, id or autocomplete fragments that mark a credential whose type is not
  * (or no longer) password, e.g. after a "show password" toggle made it text.
  */
-const PASSWORD_HINT_PATTERN = /pass(?:word|wd|code|phrase)|pwd/iu;
+const PASSWORD_HINT_PATTERN = /pass(?:word|wd|code|phrase)|pwd|api[-_]?key|(?:access|auth|csrf)[-_]?token|card[-_]?number|(?:^|[-_])(?:otp|cvv|cvc|secret)(?:$|[-_])/iu;
 
 /** Input types that hold no typed value, so the credential rule never applies. */
 const NON_TEXT_INPUT_TYPES = ['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'image'];
@@ -112,7 +112,8 @@ export interface CredentialControl {
 export function isCredentialControl(control: CredentialControl): boolean {
   const tag = control.tag.toLowerCase();
   const type = (control.type ?? '').trim().toLowerCase();
-  if (tag !== 'textarea' && (tag !== 'input' || NON_TEXT_INPUT_TYPES.includes(type))) return false;
+  if (tag === 'input' && (type === 'hidden' || type === 'file')) return true;
+  if (tag !== 'textarea' && tag !== 'select' && (tag !== 'input' || NON_TEXT_INPUT_TYPES.includes(type))) return false;
   if (control.observedAsPassword === true || type === 'password') return true;
   const autocomplete = (control.autocomplete ?? '').toLowerCase();
   return (
@@ -130,7 +131,7 @@ export function exposedFormState(
   credential: boolean,
   raw: BrowserFormState | undefined,
 ): BrowserFormState | undefined {
-  if (!raw) return undefined;
+  if (!raw || credential) return undefined;
   const normalizedTag = tag.toLowerCase();
   const inputType = (type ?? '').trim().toLowerCase();
   let extra: BrowserFormState = {};
@@ -166,7 +167,8 @@ export function exposedFormState(
 export const PAGE_CREDENTIAL_CONTROL_SOURCE = `(element) => {
     const tag = element.localName;
     const liveType = String(element.type || '').toLowerCase();
-    if (tag !== 'textarea' && (tag !== 'input' || ${JSON.stringify(NON_TEXT_INPUT_TYPES)}.includes(liveType))) return false;
+    if (tag === 'input' && (liveType === 'hidden' || liveType === 'file')) return true;
+    if (tag !== 'textarea' && tag !== 'select' && (tag !== 'input' || ${JSON.stringify(NON_TEXT_INPUT_TYPES)}.includes(liveType))) return false;
     const markKey = Symbol.for('mavis.browser.passwordFields');
     if (!window[markKey]) Object.defineProperty(window, markKey, { value: new WeakSet() });
     const observed = window[markKey];

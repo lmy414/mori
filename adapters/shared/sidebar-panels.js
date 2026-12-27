@@ -202,7 +202,10 @@ export function createPanels({ elements, state, context, actions }) {
 
   function renderBanner() {
     const banner = elements.banner;
-    const value = state.banner;
+    const value = state.banner ?? (state.session?.browserMcpUnavailable && {
+      tone: 'info',
+      text: tr('pi-acp 0.0.36 不转交本会话的浏览器工具。使用 Pi 独立配置的 MCP 时，任务页归属另一会话。')
+    });
     banner.hidden = !value;
     if (!value) { banner.textContent = ''; return; }
     banner.dataset.tone = value.tone ?? 'error';

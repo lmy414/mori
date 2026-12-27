@@ -326,7 +326,7 @@
           <div class="card-head"><h3 id="mcpTitle">MCP 连接器</h3>
             <button id="copyMcp" class="button small primary" type="button" disabled>复制配置</button>
           </div>
-          <p class="hint">保持浏览器和扩展运行，外部 Agent 就能通过 Mori 读取网页、点击和截图。侧栏可以关闭。MCP 仅提供浏览器工具，接续对话请使用 ACP 代理。</p>
+          <p class="hint">保持浏览器和扩展运行，外部 Agent 就能通过 Mori 观察任务页并执行网页程序。侧栏可以关闭。MCP 仅提供浏览器工具，接续对话请使用 ACP 代理。</p>
           <div class="actions">
             <label class="select">
               <select id="mcpFormat" aria-label="MCP 客户端配置格式">
@@ -375,7 +375,8 @@
           <ul id="featureList" class="features"></ul>
           <details id="toolList" hidden>
             <summary>查看可调用的浏览器操作</summary>
-            <p class="hint">emao_browser 支持下列操作。实际执行权限沿用 Agent 的配置。</p>
+            <p class="hint" id="browserUseHint">默认工具为 observe 和 execute。涉及费用或对外提交时，请在 Mori 窗口核对并确认。以下为兼容模式下的操作。</p>
+            <p class="hint" id="browserUseUnavailable" hidden>此浏览器暂不支持 Browser Use。以下操作仅供显式启用的兼容模式使用。</p>
             <code id="toolNames" class="command"></code>
           </details>
         </section>

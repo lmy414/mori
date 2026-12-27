@@ -4,14 +4,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ROOT } from '../lib/paths.mjs';
 
-export async function connectMcp(stateDir, { name = 'Emao test client', defaultBrowser = '', cli = false, stateDirArg = cli } = {}) {
+export async function connectMcp(stateDir, { name = 'Emao test client', defaultBrowser = '', cli = false, stateDirArg = cli, profile = 'legacy' } = {}) {
   const client = new Client({ name, version: '1.0.0' });
   const args = cli ? [path.join(ROOT, 'bin', 'emao-browser.mjs'), 'mcp'] : [path.join(ROOT, 'bin', 'mcp-server.mjs')];
   if (stateDirArg) args.push('--state-dir', stateDir);
   const transport = new StdioClientTransport({
     command: process.execPath,
     args,
-    env: { EMAO_BROWSER_STATE_DIR: stateDirArg ? path.join(stateDir, 'unused-env-override') : stateDir,
+    env: { ...(profile === 'legacy' && { MORI_BROWSER_TOOLS: 'legacy' }), EMAO_BROWSER_STATE_DIR: stateDirArg ? path.join(stateDir, 'unused-env-override') : stateDir,
       EMAO_BROWSER_DEFAULT_BROWSER: defaultBrowser },
     stderr: 'pipe',
   });

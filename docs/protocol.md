@@ -33,6 +33,16 @@ Broker 只监听 `127.0.0.1`。HTTP 请求使用 `Authorization: Bearer <token>`
 
 `new` 或 `join` 成功后，连接订阅返回的 `sessionId`。带扩展来源的连接每次只订阅一个会话，不能通过 `mcpServers` 指定本机命令。`prompt`、`cancel`、`permission`、`config` 和 `mode` 需要先订阅会话。`detach` 只取消订阅。`preview` 可读取本地缓存，`organize` 管理标题、置顶、归档和本地删除。`pages` 查询关联页面，`task` 接受 `task_keep`、`task_pause` 和 `task_cleanup`。
 
+### Browser Use
+
+默认 MCP 工具 `observe` 和 `execute` 分别调用 `browser_use_observe` 和 `browser_use_execute`。由服务端绑定会话，原有会话与身份校验照常生效。Chromium 扩展要同时提供 `browserUse: 1` 和 `browserTransport: 1`。受控页面的调试、轨迹、重新观察和单次确认通过私有连接传递，工具不接受协议方法或通道 ID。
+
+`execute` 返回 `status`、`operationId`、`ops`、`writes` 和可用结果。状态为 `completed`、`stopped`、`confirmation_required` 或 `unknown`。回执日志单独存放在状态目录的 `browser-use/program-journal.json`，只记录摘要、计数、时间和状态。重启后原始输出不可恢复。15 分钟有效期内原编号不会重放。
+
+`observe({guide:true})` 由 MCP 进程直接处理，与其他参数互斥。普通观察可附带 `programGuide`。新绑定的观察标记 `programState: "empty"`，首次执行标记 `initialProgramState: "empty"`。切换绑定会清除程序状态。分享预览的 `source` 为 `shared-preview`，不授予操作权。握手为 `pi-acp 0.0.36` 时，会话响应含 `browserMcpUnavailable: true`，侧栏提示该版本不会转交工具。
+
+`feedback.statusChange` 为 `updated` 时，`newStatusIndices` 指向操作审核后新出现的状态文字。还需核对内容是否回答了原问题。`unchanged`、`busy`、`unsettled`、`uncompared` 均不能证明出现了新结果。`feedback.statusTruncated`、`feedback.choicesTruncated` 和 `feedback.priorStatusTruncated` 标明状态或选项采样被裁剪，与观察树的 `truncated` 无关；此时不推断新文字，`statusChange` 为 `uncompared`，样本里没有不等于页面上没有。可选 `warnings` 和恢复方法见[指南对照](browser-guidance.md)。审批后另行只读核对结果。
+
 ### 会话与任务标识
 
 MCP 服务优先读取 `EMAO_AGENT_SESSION_ID`，其次读取调用元数据 `_meta["ai.opencode/sessionID"]`，最后使用进程启动时生成的 UUID。`bind` 和 `unbind` 按这个标识管理默认浏览器。同一进程缺少会话元数据时，多个对话会共用默认绑定。已关联浏览器身份的 ACP 会话不能通过传入其他 `browserId` 切换身份。

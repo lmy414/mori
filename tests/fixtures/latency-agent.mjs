@@ -20,7 +20,7 @@ async function newSession(params) {
   const env = Object.fromEntries(server.env.map(({ name, value }) => [name, value]));
   assert.ok(env.EMAO_AGENT_SESSION_ID && env.EMAO_BROWSER_STATE_DIR);
   const transport = new StdioClientTransport({ command: server.command, args: process.env.MORI_VERBOSE_MCP ? [process.env.MORI_VERBOSE_MCP] : server.args,
-    env: { ...process.env, ...env } });
+    env: { ...process.env, ...env, ...(!process.env.MORI_FIXTURE_PROGRAMS && { MORI_BROWSER_TOOLS: 'legacy' }) } });
   const client = new Client({ name: 'Mori latency fixture', version: '1' });
   const createdAt = now();
   try {
@@ -52,6 +52,13 @@ async function executePlan(sessionId, params) {
   const report = { id: plan.id, pid: process.pid, mcpPid: session.transport.pid, nativeId: sessionId,
     conversationId: session.env.EMAO_AGENT_SESSION_ID, createdAt: session.createdAt, readyAt: session.readyAt, schema: session.schema, schemaWire: session.wire,
     start: now(), calls: [], results: [] };
+  if (process.env.MORI_FIXTURE_PROGRAMS) {
+    report.instructions = session.client.getInstructions();
+    report.shared = params.prompt.filter(b => b.annotations?.audience?.includes('assistant')).map(b => ({
+      routable: !!b._meta?.pageId || /"(?:pageId|browserId|ref)":/.test(b.text),
+      preview: b.text?.includes('"source":"shared-preview"') === true
+    }));
+  }
   let scope;
   async function call(args) {
     controller.signal.throwIfAborted();
@@ -60,11 +67,18 @@ async function executePlan(sessionId, params) {
     const toolCallId = `${plan.id}-${report.calls.length}`;
     send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'tool_call', toolCallId, title: args.action, status: 'in_progress', kind: 'execute' } } });
     try {
-      const result = await session.client.callTool({ name: 'emao_browser', arguments: args }, undefined, { signal: controller.signal, timeout: 90000 });
+      const { action, ...input } = args;
+      const call = process.env.MORI_FIXTURE_PROGRAMS ? { name: action, arguments: input } : { name: 'emao_browser', arguments: args };
+      const result = await session.client.callTool(call, undefined, { signal: controller.signal, timeout: 90000 });
       record.isError = !!result.isError;
       record.bytes = Buffer.byteLength(JSON.stringify(result));
-      if (result.isError) throw Error(result.content[0].text);
       const value = result.structuredContent;
+      if (result.isError && !(process.env.MORI_FIXTURE_PROGRAMS && value?.ok === false)) throw Error(result.content[0].text);
+      if (process.env.MORI_FIXTURE_PROGRAMS) {
+        assert.equal(!!result.isError, value.ok === false);
+        assert.deepEqual(JSON.parse(result.content[0].text), value);
+        record.contentBytes = Buffer.byteLength(result.content[0].text);
+      }
       Object.assign(record, { status: value.status, completed: value.completed?.length, stop: value.stopped, pageId: value.pageId });
       return value;
     } catch (error) { record.error = error.message; throw error; }
@@ -112,10 +126,15 @@ async function executePlan(sessionId, params) {
   } catch (error) { report.error = error.message; }
   finally {
     report.end = now();
+    // Generate this after the request. Neither the user's prompt nor an old
+    // response can satisfy the sidebar's rendered-answer assertion.
+    if (process.env.MORI_FIXTURE_PROGRAMS && !report.error) report.replyId = randomUUID();
     await fs.mkdir(path.join(session.env.EMAO_BROWSER_STATE_DIR, 'fixture-results'), { recursive: true });
     await fs.writeFile(path.join(session.env.EMAO_BROWSER_STATE_DIR, 'fixture-results', `${plan.id}.json`), JSON.stringify(report));
     session.controller = undefined;
-    send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: report.error ? `Fixture stopped: ${report.error}` : 'Fixture finished.' } } } });
+    const text = report.error ? `Fixture stopped: ${report.error}`
+      : report.replyId ? `Fixture finished. **${report.replyId}**` : 'Fixture finished.';
+    send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
   }
   return { stopReason: controller.signal.aborted ? 'cancelled' : 'end_turn' };
 }

@@ -14,7 +14,7 @@ Each binding has a random channel identifier. Requests and replies share an ID. 
 
 - The [Chrome debugger API](https://developer.chrome.com/docs/extensions/reference/api/debugger#restricted_domains) supports flat sessions from Chrome 125. Cross-process frames use the owning tab, attached session and parent relationship. Detached or unknown sessions are refused. Browser Core handles execution contexts on same-process frames.
 - The command set includes page, input, accessibility and DOM operations. JavaScript dialogs use Page events. Browser-domain commands, download control and file uploads are refused. Request bodies, authentication headers and console logs are excluded from event forwarding.
-- This provider requires Chromium. Firefox and Camoufox report `UNSUPPORTED_TRANSPORT`. Product entry points are unchanged.
+- This provider requires Chromium. Firefox and Camoufox report `UNSUPPORTED_TRANSPORT`. The trusted host connects the [default tools](mcp.md#default-tools) to this channel. An unavailable transport never triggers an automatic switch to compatibility mode.
 
 ## Verification and provenance
 

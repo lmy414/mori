@@ -1,4 +1,5 @@
 import './build-browser-core.mjs';
+import './build-browser-guidance.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -47,7 +48,8 @@ await build({ ...browserBundle, entryPoints: [path.join(shared, 'tone-ui.js')], 
 for (const file of sharedAssets) await fs.copyFile(path.join(shared, file), path.join(chromium, file));
 await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(chromium, 'LICENSE'));
 await fs.copyFile(path.join(gecko, 'icon.svg'), path.join(chromium, 'icon.svg'));
-for (const name of ['panel.js', 'sidebar.js', 'options.js']) {
+await fs.copyFile(path.join(shared, 'browser-approval.html'), path.join(chromium, 'browser-approval.html'));
+for (const name of ['panel.js', 'sidebar.js', 'options.js', 'browser-approval.js']) {
   await build({ ...browserBundle, entryPoints: [path.join(shared, name)], format: 'iife', outfile: path.join(chromium, name) });
 }
 for (const name of licenses) {

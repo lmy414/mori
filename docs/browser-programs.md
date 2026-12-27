@@ -2,7 +2,7 @@
 
 # 在本机运行 Browser Programs
 
-`npm run build` 会生成本机模块 `lib/browser-use/programs.js` 和相邻的 `browser-program-worker.js`。两者都在 Node.js 中运行。此批只交付执行器，现有侧栏、模型工具、任务审批和会话历史保持原样。
+`npm run build` 会生成本机模块 `lib/browser-use/programs.js` 和相邻的 `browser-program-worker.js`。两者都在 Node.js 中运行。外部 MCP 和原生侧栏的 [`execute`](mcp.md#默认工具) 共用此执行器。Mori 在宿主侧处理任务、审批、回执和会话历史。
 
 按[贡献流程](../CONTRIBUTING.md)安装依赖，再运行以下命令。最后一项会从 npm 公共源安装打包后的依赖，需要联网。
 
@@ -27,7 +27,7 @@ programs.clear();
 
 宿主提供可信的 `sessionId`、可选的 `turnId`、`signal` 和 `runOp(op, signal)`。只有 `input` 来自程序调用方，字段为 `code` 和可选的 `timeout`（毫秒）。调用方不能指定文件、宿主函数或会话身份。每次调用创建一个独立 Worker 和 QuickJS 运行时。默认拒绝所有页面操作。
 
-接入页面时，宿主必须校验每个操作、任务页、框架、权限和取消信号。成功时返回 `{ result: { ok: true, value, step } }`，失败时返回 `{ result: { ok: false, error, step } }`。写入结果未知时保留回执，先查证再决定下一步。专项里的宿主样例只验证操作协议。真实页面执行另测。
+接入页面时，宿主必须校验每个操作、任务页、框架、权限和取消信号。成功时返回 `{ result: { ok: true, value, step } }`，失败时返回 `{ result: { ok: false, error, step } }`。写入结果未知时保留回执，先查证再决定下一步。专项里的宿主样例只验证操作协议。任务页执行见 [Browser Core 专项](browser-core.md#运行测试)。
 
 同一会话同时只能运行一个程序。程序状态只保存在内存中，上限 256 KiB，空闲 10 分钟后清除。会话结束时调用 `clearSession(sessionId)`，关闭宿主时调用 `clear()`。这两个操作也会取消相关程序。程序状态与 Mori 的对话历史分开。
 

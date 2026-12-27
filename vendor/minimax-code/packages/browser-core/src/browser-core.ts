@@ -142,6 +142,7 @@ export interface BrowserCoreContext {
 }
 
 export interface BrowserCoreSessionOptions {
+  readonly reviewTarget?: BrowserProgramHost['reviewTarget'];
   readonly clipboardProvider?: ClipboardProvider;
   /** Reuse a provider-neutral helper already owned by this exact page transport. */
   readonly cdpHelper?: CDPHelper;
@@ -294,7 +295,7 @@ export class BrowserCoreSession extends BrowserExtendedActionSupport {
       () => this.jsDialogs.current() !== null || this.jsDialogs.awaitingUser(),
     );
     this.documentResponses = new BrowserDocumentResponseTracker(transport);
-    this.programOps = new BrowserProgramOps(this.programHost());
+    this.programOps = new BrowserProgramOps({ ...this.programHost(), reviewTarget: options.reviewTarget });
     this.navigationEventDisposer = transport.onEvent((event) => {
       this.jsDialogs.observeTransportEvent(event);
       const params = isRecord(event.params) ? event.params : {};

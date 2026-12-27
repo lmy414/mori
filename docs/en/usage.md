@@ -6,6 +6,10 @@ Start with [installation](installation.md) or [upgrade an existing checkout](ins
 
 ## Recommended Workflow
 
+On Chrome and Edge, the sidebar and external MCP clients use [Browser Use](mcp.md#default-tools). Use `observe` for the task page and one `execute` per verified subgoal. The older browser actions below require explicit compatibility mode with `MORI_BROWSER_TOOLS=legacy`.
+
+### Compatibility workflow
+
 With one connected browser or a session that already used `bind`, you can omit `browserId`. With multiple browsers or identities and no binding, call `browsers` to select one.
 
 1. Omit `pageId` when the task already has a page or only one tab is open. Switching the foreground tab leaves the task target in place. With multiple tabs and no task page, use `list_pages` to choose an explicit `pageId`.
