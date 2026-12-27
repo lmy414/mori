@@ -1,0 +1,29 @@
+name: Improvement · 改进
+description: Propose one independently testable change · 提议一项可独立验收的改进
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search open and closed issues and PRs first. A proposal does not authorize execution.
+        请先查重，不贴私人材料。安全问题按 [SECURITY.md](https://github.com/lmy414/mori/blob/main/SECURITY.md) 报告。
+  - type: textarea
+    id: problem
+    attributes:
+      label: Current behavior and impact · 现状与影响
+      description: What task is hard today? Include affected browsers and entry points. Use fictional data.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Proposed scope and exclusions · 目标与不做的事
+      description: Explain any permission, compatibility, migration or privacy implications.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How to verify · 验收方法
+      description: Describe observable results and a failure case. For performance work, specify the baseline and metric.
+    validations:
+      required: true

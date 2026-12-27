@@ -147,6 +147,8 @@ node bin/emao-browser.mjs call '{"action":"browsers"}'
 
 ## 文档目录
 
+[贡献与本地检查](https://github.com/lmy414/mori/blob/main/CONTRIBUTING.md) · [Agent 工作入口](https://github.com/lmy414/mori/blob/main/AGENTS.md) · [使用帮助](https://github.com/lmy414/mori/blob/main/SUPPORT.md) · [安全报告](https://github.com/lmy414/mori/blob/main/SECURITY.md)
+
 | 文档 | 内容 |
 | --- | --- |
 | [安装与配置指南](docs/installation.md) | Windows Native Messaging 注册、Chrome/Edge/Firefox/Camoufox 安装、环境变量与 MCP 客户端接入 |

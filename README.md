@@ -147,6 +147,8 @@ After `npm link`, use `mori` in place of `node bin/emao-browser.mjs` and `mori-m
 
 ## Documentation
 
+[Contributing and local checks](https://github.com/lmy414/mori/blob/main/CONTRIBUTING.md) · [Agent instructions](https://github.com/lmy414/mori/blob/main/AGENTS.md) · [Support](https://github.com/lmy414/mori/blob/main/SUPPORT.md) · [Security reports](https://github.com/lmy414/mori/blob/main/SECURITY.md)
+
 | Document | Description |
 | --- | --- |
 | [Installation & Setup](docs/en/installation.md) | Native Messaging registration, Chrome/Edge/Firefox/Camoufox setup, environment variables, and MCP client config |

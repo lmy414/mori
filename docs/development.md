@@ -2,7 +2,7 @@
 
 # Mori 开发、测试与发布
 
-首次开发请按[安装指南](installation.md)准备 Windows、Node.js 22.19.0 或更新版本及浏览器。命令默认在仓库根目录运行。侧栏通过 ACP 连接本机 Agent，外部客户端通过独立 MCP 服务调用浏览器。两条路径共用[本机 Broker](protocol.md)。
+先按[贡献流程](https://github.com/lmy414/mori/blob/main/CONTRIBUTING.md)准备 Git 和 Node.js 22.19.0 或更新版本。命令在源码根目录运行。常规检查无需安装扩展或注册宿主。真实浏览器测试另见[安装指南](installation.md)。侧栏通过 ACP 连接本机 Agent，外部客户端通过独立 MCP 服务调用浏览器。两条路径共用[本机 Broker](protocol.md)。
 
 ## 仓库结构
 
@@ -22,6 +22,12 @@ mori/
 │   ├── agent-registry.mjs      # 本地发现、注册表查询与安装
 │   ├── manage-agents.mjs       # 设置页本机管理请求和 mcpConfig
 │   ├── batch.mjs               # 批量动作与停止条件
+│   ├── bridge-version.mjs      # 扩展、宿主和 MCP 构建兼容判断
+│   ├── conditions.mjs          # 动作条件与校验
+│   ├── observe.mjs             # 页面观察、差异和短引用
+│   ├── operations.mjs          # 操作回执与重复提交保护
+│   ├── plan.mjs、program.mjs   # 本机计划校验与执行
+│   ├── sequence.mjs            # 连续动作与结果验证
 │   ├── client.mjs              # Broker 发现、自动拉起与 HTTP 调用封装
 │   ├── connection.mjs          # /ws/client 订阅客户端与重连管理
 │   ├── files.mjs               # 本地文件校验、MIME 识别与防覆盖写入
@@ -50,18 +56,19 @@ mori/
 构建时，脚本会核对 `sha256.json`，打包本地脚本，并为网页选择器和覆层提取颜色、阴影和动效参数。升级 Tone 时，请核对发行文件的版本、许可证和差异，再更新摘要。扩展运行时从本地加载这些资源。
 
 ```powershell
-npm ci             # 首次安装或锁文件更新后运行
-npm run build      # 编译共享脚本并生成三端扩展目录
-npm run lint:ext   # 使用 web-ext 校验 Firefox 与 Camoufox 扩展清单和代码
+npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --replace-registry-host=always
+npm run check      # 构建、扩展校验、单元测试和启动回归
 ```
+
+安装时保留锁文件的版本和完整性摘要。分步排查可先运行 `npm run build`，再运行 `npm run lint:ext`。构建会重写 Chromium 目录里的已跟踪产物，提交前核对差异。
 
 修改 `sidebar-picker.js` 或 `picker.js` 后请重新构建并加载扩展。`sidebar-workspace.js` 负责保存和恢复网页，`workspace-tabs.js` 管理分组和休眠，`task-tabs.js` 管理临时页回收。更改本机服务后，等任务结束再运行 `node bin/emao-browser.mjs restart`，然后重新连接客户端。
 
-`lint:ext` 要求两个 Gecko 目标均为 0 个错误。0.4.0 的检查还会提示 `tabGroups` 的最低版本，并报告 `data_collection_permissions` 兼容性和动态 `innerHTML` 赋值警告。排查时请核对警告对应的源文件和调用位置。
+`lint:ext` 要求两个 Gecko 目标均为 0 个错误。当前检查还会提示 `tabGroups` 的最低版本，并报告 `data_collection_permissions` 兼容性和动态 `innerHTML` 赋值警告。排查时请核对警告对应的源文件和调用位置。
 
 ## 测试套件
 
-运行全部单元测试与真实浏览器回归：
+按影响选择以下命令。真实浏览器和外部程序按需单独准备。
 
 ```powershell
 npm test               # ACP 代理与会话、注册表、MCP、批量动作、任务页和工作区
@@ -76,7 +83,7 @@ npm run test:firefox   # 真实 Firefox 多容器、分组、覆层与剪贴板�
 npm run test:camoufox  # 真实 Camoufox 多身份指纹、Draft.js / React 富文本与持久化回归
 ```
 
-所有真实浏览器测试都会创建隔离的临时状态目录、独立 Profile 和本地测试服务，不会修改你的日常浏览器会话。
+用临时状态目录、独立浏览器配置和本地测试页。Camoufox 测试默认可能写入系统剪贴板。设置 `EMAO_BROWSER_TEST_NO_SYSTEM_CLIPBOARD=1` 并记录跳过项。普通 `trial` 会连接现有浏览器。开发时优先用[隔离试用](isolated-trial.md)。
 
 测试可选环境变量：
 
@@ -85,7 +92,24 @@ npm run test:camoufox  # 真实 Camoufox 多身份指纹、Draft.js / React 富�
 - `EMAO_BROWSER_HEADED=1`：以可见窗口运行 `test:firefox`，方便现场观察动画和分组。
 - `EMAO_BROWSER_PYTHON`：指定 `test:camoufox` 使用的 Python 虚拟环境路径（未设置时读取 `.state/runtime.json`）。
 
+## 按影响选择测试
+
+每次交付先跑 `npm run check`。按下表叠加专项。记录基线和候选提交、环境、命令、通过与失败数、跳过原因。缺少设备时列出待测项和所需条件。
+
+| 改动 | 补充验证 |
+| --- | --- |
+| 文档、表单和工作流 | `node --test tests/project.test.mjs tests/pr-policy.test.mjs`。改工作流再跑 `actionlint .github/workflows/checks.yml`，核对真实 PR 的两个检查。 |
+| 宿主、MCP 或侧栏会话 | `node tests/first-action.mjs` 和 `node tests/entry-reconnect.mjs`。核对首次写入、失效引用和断线回执。重连后不重放写入。涉及宿主注册时在独立 Windows 环境手测发现与重连。 |
+| 任务页、交互或暂停 | `node tests/task-page.mjs`、`node tests/covered-target.mjs`、`node tests/native-dialog.mjs` 和 `node tests/edge-stall.mjs`。按影响验证切页、框架、遮挡、弹窗、暂停拒写和显式恢复。 |
+| 扩展、轨迹或截图 | `npm run test:chromium`、`npm run test:local-actions` 和 `npm run test:screenshot`。逐档检查完整、减少和关闭动画，停止键始终可用。核对长页和元素像素、裁剪、覆层隐藏和文件防覆盖。可见效果另做人工检查。 |
+| Gecko 或共享代码 | 在受影响内核跑 `npm run test:firefox` 和 `npm run test:camoufox`。核对容器、身份、焦点和剪贴板隔离。新增权限须说明用途、替代方案和拒绝授权时的行为。 |
+| 兼容性与升级 | 单独构建 v0.5.0，设置 `MORI_PREVIOUS_ROOT` 为其绝对路径，指定 `EMAO_BROWSER_CHROME`，运行 `node tests/upgrade.mjs`。检查新装、混装提示、设置保留、首次动作和回退。 |
+
+`tests/browser-entries.mjs` 在真实 Edge 中分开走外部 stdio MCP 和原生侧栏。侧栏使用脚本模拟 ACP，必要时用 `MORI_EDGE_EXECUTABLE` 指定 Edge。脚本结果不能证明真实模型表现。经授权做模型或性能对比时，固定模型、任务、超时、预算和动画档位。分入口报告正确率、首动作耗时、总耗时、调用数和样本量，保留失败与慢样本。
+
 ## 打包发布产物
+
+仅维护者在明确授权后签名或发布。发布前同步包、锁文件和两份源清单版本。检查扩展 ID、协议兼容、权限差异、第三方声明和双语升级说明。用干净目录跑常规检查和相关平台回归。保留上一套匹配的宿主和扩展，记录恢复步骤。
 
 ```powershell
 npm run package
@@ -99,7 +123,7 @@ npm run package
 - `mori-host-<版本>.tgz`
 - `sha256.json`（全部产物的字节数和 SHA-256 摘要）
 
-打包脚本检查三个扩展清单是否齐全，并拒绝含 `.state/`、`.profiles/`、`native-runtime.json` 或 `node_modules/` 的 npm 包。本机服务包内含中英文 README 和 `docs/`。发布前可用 `tar -tf dist/mori-host-0.4.0.tgz` 核对文件列表。
+打包脚本检查三个扩展清单是否齐全，并拒绝含 `.state/`、`.profiles/`、`native-runtime.json` 或 `node_modules/` 的 npm 包。本机服务包内含中英文 README 和 `docs/`。发布前用 `tar -tf dist/mori-host-<版本>.tgz` 核对文件列表，替换实际版本号。另核对最终签名文件的摘要和安装结果。若发布后出现回归，先暂停分发。待任务结束后成套恢复兼容的宿主与扩展，重连 MCP，核对设置和首次动作。代码用新的回退 PR 修复，保留旧标签。
 
 ### 为正式版 Firefox 签名
 

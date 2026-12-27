@@ -1,0 +1,44 @@
+name: Bug report · 缺陷
+description: Report one reproducible problem · 报告一个可复现的问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. For vulnerabilities, follow [SECURITY.md](https://github.com/lmy414/mori/blob/main/SECURITY.md).
+        请先查重。安全问题走私密渠道。只用虚构数据，勿贴账号、路径、令牌、真实网页、原始日志或未脱敏截图。
+  - type: input
+    id: environment
+    attributes:
+      label: Versions and environment · 版本与环境
+      description: OS, browser, extension and host versions, Node, MCP client or sidebar agent if relevant. Include the previous version for upgrades.
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Affected paths · 受影响入口
+      multiple: true
+      options:
+        - Extension / UI
+        - Native host / Broker / CLI
+        - External MCP
+        - Native sidebar / ACP
+        - Install / Upgrade
+        - Build / Tests / Docs
+        - Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal reproduction · 最小复现
+      description: List steps on a local example, frequency, and relevant settings such as trajectory mode. Do not repeat an uncertain write.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected vs actual · 预期与实际
+      description: Include impact, last known good version and a sanitized error code if available. Omit private data and raw logs.
+    validations:
+      required: true
