@@ -5,6 +5,90 @@ const debuggerController = globalThis.chrome && createDebuggerController(chrome,
 });
 const { cdp, detachAll, getSignal, isPaused, setPaused, setSignal, watchDialog, raceDialog, dialogOpen } = debuggerController ?? {};
 function tabFor(params){if(!params.tab)throw Error('EXPLICIT_TARGET_REQUIRED');return chrome.tabs.get(params.tab);}
+// ---------- 截图 ----------
+// The real pixel size of an encoded image, so a screenshot never claims a size
+// it does not have. Only the header is decoded.
+function imageSize(data, format) {
+  try {
+    const head = atob(data.slice(0, 96000));
+    const bytes = new Uint8Array(head.length);
+    for (let index = 0; index < head.length; index += 1) bytes[index] = head.charCodeAt(index);
+    if (format === 'png') {
+      if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
+      const view = new DataView(bytes.buffer);
+      return { width: view.getUint32(16), height: view.getUint32(20) };
+    }
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+    const view = new DataView(bytes.buffer);
+    let offset = 2;
+    while (offset + 9 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset += 1; continue; }
+      const marker = bytes[offset + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return { width: view.getUint16(offset + 7), height: view.getUint16(offset + 5) };
+      }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { offset += 2; continue; }
+      offset += 2 + view.getUint16(offset + 2);
+    }
+    return null;
+  } catch { return null; }
+}
+
+// How many bytes a base64 payload decodes to, without decoding it.
+function decodedLength(data) {
+  const clean = /\s/.test(data) ? data.replace(/\s+/g, '') : data;
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(clean.length / 4) * 3 - padding);
+}
+
+// One shape for every screenshot: the captured region in page coordinates, the
+// visible area at capture time, the real image size and the pixel ratio that
+// maps image pixels back to the page.
+function describeShot({ data, format, quality, region, viewport, scale, dpr, url, restoredWindow, element = false, extra = {} }) {
+  const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
+  const measured = imageSize(data, format);
+  const expected = { width: Math.round(region.width * scale * dpr), height: Math.round(region.height * scale * dpr) };
+  const image = measured ?? expected;
+  // A capture that came back with a different shape was cropped somewhere: the
+  // requested region is not what the image shows, so it must not be published
+  // as if it were.
+  if (measured && (Math.abs(measured.width - expected.width) > 1 || Math.abs(measured.height - expected.height) > 1)) {
+    const expectedRatio = expected.width / expected.height, measuredRatio = measured.width / measured.height;
+    if (Math.abs(expectedRatio - measuredRatio) / expectedRatio > 0.01) {
+      throw Error(`SCREENSHOT_REGION_MISMATCH：请求区域 ${expected.width}×${expected.height}，实际截到 ${measured.width}×${measured.height}（被截断）；请用 raw:true 或 saveTo 获取原图后核对。`);
+    }
+  }
+  const pixelRatio = region.width ? image.width / region.width : scale * dpr;
+  const limited = scale < 1 || format !== 'png';
+  const base64Length = data.length;
+  return {
+    data, mimeType, format, ...(format === 'jpeg' && { quality }),
+    // bytes keeps its old meaning, the length of the base64 payload. The real
+    // size of the image is imageBytes; the two are not the same number.
+    bytes: base64Length, base64Length, imageBytes: decodedLength(data),
+    bytesNote: 'bytes 与 base64Length 是 base64 载荷长度；imageBytes 是解码后的实际图像字节数。',
+    // The real pixel size. It is not called `image`: the host strips that key
+    // because older adapters used it for the base64 payload.
+    imageSize: image,
+    // Page coordinates of what was captured, and the visible area when it was taken.
+    page: { x: region.x, y: region.y, width: region.width, height: region.height },
+    viewport,
+    scale, devicePixelRatio: dpr, pixelRatio,
+    // Kept for older callers: image size, region size and the region itself.
+    width: image.width, height: image.height, pageWidth: region.width, pageHeight: region.height,
+    clip: { x: region.x, y: region.y, width: region.width, height: region.height },
+    coordinates: {
+      pixelRatio, offsetX: region.x, offsetY: region.y,
+      imageToPage: 'page.x = image.x / pixelRatio + page.x；page.y = image.y / pixelRatio + page.y',
+      viewportToPage: 'page.x = viewport.x + viewportOrigin.x；page.y = viewport.y + viewportOrigin.y（viewportOrigin 就是返回的 viewport 字段：视口原点的页面坐标）',
+    },
+    ...(element && { element: true }),
+    ...(limited && { truncated: true, next: '图像已限量（缩放或压缩）；需要原始像素用 raw:true，或用 saveTo 保存原图。' }),
+    ...extra,
+    url, ...(restoredWindow && { restoredWindow }),
+  };
+}
+
 // ---------- 动作 ----------
 
 const STUCK = Symbol('stuck');
@@ -307,11 +391,34 @@ async function run(action, params, { onDragStart, downloadPoint } = {}) {
         await new Promise((r) => setTimeout(r, 500));
       }
       await new Promise((r) => setTimeout(r, 150));
-      let clip;
-      if (params.ref) { const box = await exec(t.id, (ref) => { const el = window.__emaoLegacyPage?.refs.get(ref)?.deref(); if (!el) return { error: 'ref 已失效' }; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }, [params.ref]); clip = { ...box, scale: 1 }; }
-      const r = await cdp(t.id, 'Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) });
-      const metrics = await exec(t.id, () => ({ w: innerWidth, h: innerHeight, url: location.href }));
-      return { data: r.data, width: clip?.width || metrics.w, height: clip?.height || metrics.h, url: metrics.url, ...(restoredWindow ? { restoredWindow } : {}) };
+      let elementBox;
+      // The element is read where it is; a screenshot never scrolls the page.
+      if (params.ref) { elementBox = await exec(t.id, (ref) => { const el = window.__emaoLegacyPage?.refs.get(ref)?.deref(); if (!el) return { error: 'STALE_REF：截图目标已变化。' }; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }, [params.ref]); }
+      // A screenshot is a look, not an archive: bound it by default and say how
+      // the image maps back to page coordinates. raw:true keeps the original.
+      const raw = params.raw === true;
+      const format = raw || params.format === 'png' ? 'png' : 'jpeg';
+      const quality = Number.isInteger(params.quality) ? Math.max(20, Math.min(95, params.quality)) : 72;
+      const maxDimension = Number.isInteger(params.maxDimension) ? Math.max(320, Math.min(4096, params.maxDimension)) : 1280;
+      // Read after any scroll the caller asked for, so the region below is in
+      // page coordinates of the document as it is now.
+      const metrics = await exec(t.id, () => ({ w: innerWidth, h: innerHeight, sx: scrollX, sy: scrollY, dpr: devicePixelRatio || 1, url: location.href }));
+      const viewport = { x: metrics.sx, y: metrics.sy, width: metrics.w, height: metrics.h };
+      // A viewport screenshot captures exactly the visible area: no scrolling, no
+      // viewport change and no extension past what is on screen. An element
+      // region is captured in page coordinates and painted even when it lies
+      // outside the visible area.
+      if (elementBox?.error) throw Error(elementBox.error);
+      const region = elementBox
+        ? { x: elementBox.x + metrics.sx, y: elementBox.y + metrics.sy, width: elementBox.width, height: elementBox.height }
+        : { ...viewport };
+      const scale = raw ? 1 : Math.min(1, maxDimension / (Math.max(region.width, region.height, 1) * metrics.dpr));
+      // The region is always named explicitly, so what comes back can be checked
+      // against it. A viewport capture never extends past the visible area.
+      const r = await cdp(t.id, 'Page.captureScreenshot', { format, ...(format === 'jpeg' && { quality }),
+        clip: { x: region.x, y: region.y, width: region.width, height: region.height, scale },
+        ...(elementBox && { captureBeyondViewport: true }) });
+      return describeShot({ data: r.data, format, quality, region, viewport, scale, dpr: metrics.dpr, url: metrics.url, restoredWindow, element: Boolean(elementBox) });
     }
     case 'eval': {
       const t = await tabFor(params);
@@ -369,4 +476,4 @@ function waitDownload(id, timeout) {
   });
 }
 
-export { run, exec, cdp, mouseClick, pressKey, detachAll, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen };
+export { run, exec, cdp, mouseClick, pressKey, detachAll, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen, describeShot, imageSize };

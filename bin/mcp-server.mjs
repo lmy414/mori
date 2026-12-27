@@ -69,6 +69,10 @@ const stepShape = {
   button: z.enum(['left', 'middle', 'right', 'back', 'forward']).optional().describe('mouse button'), files: z.array(z.string()).optional().describe('local files'),
   mode: z.enum(['input', 'cdp', 'drop']).optional().describe('upload mode'), src: string('download URL'), filename: string('download filename'),
   saveAs: string('save path'), saveTo: string('save path'), timeout: number('timeout'), gone: flag('wait for absence'), checked: flag('checked state'),
+  raw: flag('screenshot：返回原始像素（PNG，不缩放不压缩）'),
+  maxDimension: number('screenshot：长边上限，320–4096，默认 1280'),
+  format: z.enum(['png', 'jpeg']).optional().describe('screenshot 输出格式，默认 jpeg'),
+  quality: number('screenshot：JPEG 质量 20–95，默认 72'),
   observe: flag('open/new_page/navigate：false 时不附带当前观察'),
   accept: flag('accept dialog'), fullPage: flag('full page'), showOverlay: flag('show overlay'), double: flag('double click'), newTab: flag('new tab'),
   front: flag('foreground tab'), autoGroup: flag('auto group'), overlay: flag('visible pointer'), spend: flag('spend action'), costSummary: string('cost summary'), confirmId: string('confirmation ID'),
@@ -158,7 +162,7 @@ export async function runMcpServer() {
     else if (!browserId && !bindingFor(sessionId) && typeof result.browserId === 'string') bindings.set(sessionId, result.browserId);
 
     const content = [{ type: 'text', text: JSON.stringify(result) }];
-    if (action === 'screenshot' && result.file) {
+    if (action === 'screenshot' && result.file && result.saved !== true) {
       const image = await readFile(result.file, { signal: extra.signal });
       content.push({ type: 'image', data: image.toString('base64'), mimeType: result.mimeType || 'image/png' });
     }

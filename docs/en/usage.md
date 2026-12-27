@@ -131,6 +131,12 @@ On failure, unexpected navigation or confirmation, inspect `completed`, `stopped
 | `screenshot` | Capture viewport or full page; saves locally and returns an MCP `image` block | `pageId`, `fullPage`, `saveAs` / `saveTo`, `showOverlay` |
 | `wait` | Wait for text or a control to appear/disappear, or wait a fixed timeout | `pageId`, `text`, `selector`, `ref`, `gone`, `timeout` |
 
+### Screenshots and coordinates
+
+Chrome and Edge return a JPEG preview up to 1280 pixels on the longer edge. Adjust `maxDimension` (320 to 4096), `format` (`jpeg` or `png`) or JPEG `quality` (20 to 95). Element capture preserves scrolling and focus. Use `raw: true` for original PNG pixels or `fullPage: true` for the entire page. To save an original PNG, pass an unused `.png` path to `saveTo` or `saveAs`. Saving returns file metadata only. Omit preview settings when requesting original pixels.
+
+`imageBytes` counts image bytes. `bytes` and `base64Length` count encoded characters. Divide each image coordinate by `pixelRatio` and add `page.x` or `page.y` to get page coordinates. For viewport coordinates just add `viewport.x` or `viewport.y`. Firefox and Camoufox use native PNG capture for viewport and full-page shots only.
+
 ### Page observations after navigation
 
 `open`, `new_page` and `navigate` attach one compact observation by default so you can call `run` next. Use `observe: false` for navigation alone. The matching extension skips the snapshot. The result includes `observation: null` and `observationSkipped: true` while preserving task binding, document checks and error reporting. Older extensions may still read the page locally. Update both components together.
