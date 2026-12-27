@@ -145,15 +145,25 @@ test('actual MCP uses implicit browser/page routing, returns inventory and pins 
   await adapter(broker, { features: { implicitTargets: 1, sequences: 1, batchFeedback: 1 }, handler: args => {
     seen.push(args);
     if (args.action === 'list_pages') return { pages, activePageId: active.id };
+    if (args.action === 'open') return { pageId: pages[0].id, url: args.url, revision: pages[0].revision, reused: false };
     if (args.action === 'inspect_target') { active = pages[1]; return { ref: 'a-button', name: 'Save draft', url: pages[0].url, frameId: 0 }; }
     return { pageId: args.pageId, revision: args.revision, title: 'A', controls: [] };
   } });
   const { client, call } = await connectMcp(stateDir);
   t.after(() => client.close());
+  // Two tabs and no page of this task: an omitted pageId is refused, never guessed.
+  const ambiguous = await call({ action: 'snapshot', compact: true });
+  assert.match(ambiguous.content[0].text, /EXPLICIT_TARGET_REQUIRED：有 2 个标签页/);
+  assert.deepEqual(seen.map(a => a.action), ['list_pages']);
+  seen.length = 0;
+  // Once the task opened a page, an omitted pageId means that page.
+  await call({ action: 'open', url: pages[0].url, newTab: true });
+  seen.length = 0;
   const snapshot = await call({ action: 'snapshot', compact: true });
   assert.ok(!snapshot.isError, snapshot.content[0].text);
   assert.equal(snapshot.structuredContent.browserId, chromiumId);
   assert.equal(snapshot.structuredContent.pageId, 'page-a');
+  assert.equal(snapshot.structuredContent.pageSource, 'task');
   assert.deepEqual(snapshot.structuredContent.pages, pages);
   assert.deepEqual(seen.map(a => a.action), ['list_pages', 'snapshot']);
   assert.equal(seen[1].pageId, 'page-a');

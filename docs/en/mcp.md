@@ -89,6 +89,10 @@ If the client supports direct tool calls, pass each object to `emao_browser` in 
 
 Use `bind` to select a default `browserId` for the current session and `unbind` to clear it. Each Firefox or Camoufox container has a separate ID. Before clicking or typing, obtain a fresh `ref` and `revision` from the snapshot. See the [action reference](usage.md#action-reference).
 
+### Switch the task page
+
+`open` and `new_page` set the task target to the returned `pageId`. Changing the foreground tab leaves that target in place. To switch, call `list_pages` and then `snapshot` with the desired `pageId`. Later calls in the same task can omit `pageId`. If the target disappears, select a new one explicitly and check the previous action before retrying.
+
 ## Same-page action sequences
 
 When Chromium advertises `features.sequences: 1`, use `sequence` to run up to 20 known actions on the same observed `pageId` and `revision`. Each operation identifies a target by `ref`, `selector`, exact `role` and `name`, or a unique actionable control's exact `name`.

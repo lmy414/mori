@@ -243,7 +243,19 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 chrome.debugger.onDetach.addListener(source => { contexts.delete(source.tabId); hoverListenerCache.invalidate(source.tabId); });
 async function target(a) {
   let id = a.pageId;
-  if (!id) id = (await state()).activePageId;
+  if (!id) {
+    // The host pins the task's page before anything is sent. If a request still
+    // arrives without one, only an unambiguous browser may stand in: this
+    // task's own single page, or a single page in the whole browser. The active
+    // tab is never a guess, and another task's page is never borrowed.
+    const { pages } = await state();
+    const mine = a.sessionId ? pages.filter(page => page.task?.sessionId === a.sessionId && page.task?.taskId === (a.taskId || 'default')) : [];
+    const pool = mine.length ? mine : pages;
+    if (pool.length !== 1) throw Error(pool.length
+      ? `EXPLICIT_TARGET_REQUIRED：有 ${pool.length} 个标签页，请先 list_pages 并指定 pageId。`
+      : 'EXPLICIT_TARGET_REQUIRED：没有可操作的标签页，请先 open。');
+    id = pool[0].id;
+  }
   if (!id) throw Error('EXPLICIT_TARGET_REQUIRED：没有可用的活动标签页，请先 list_pages 并指定 pageId。');
   let p;
   if (legacyLatency()) p = (await state()).pages.find(page => page.id === id);

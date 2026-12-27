@@ -89,6 +89,10 @@ args = ["C:/Tools/mori/bin/mcp-server.mjs"]
 
 多浏览器场景可用 `bind` 为当前会话设置默认 `browserId`，用 `unbind` 解除。Firefox 和 Camoufox 的不同容器各有一个 `browserId`。后续点击或输入前，先从最新快照读取 `ref` 和 `revision`。详见[动作总览](usage.md#动作总览)。
 
+### 切换任务页
+
+`open` 和 `new_page` 返回的 `pageId` 会成为当前任务的目标。切换前台标签页不会改变目标。要改用另一页，先调用 `list_pages`，再用目标的 `pageId` 调用 `snapshot`。后续同一任务可省略 `pageId`。如果任务页已失效，先明确选择新目标，避免重复提交上一次操作。
+
 ## 同页连续操作
 
 Chromium 返回 `features.sequences: 1` 时，已知多个字段及后续动作可使用 `sequence`，一次工具调用执行同一页面的最多 20 个步骤。`pageId` 和 `revision` 取自当前观察。每个步骤填写精确 `ref`、`selector`、`role` 与 `name`，或唯一可操作控件的完整 `name`。
