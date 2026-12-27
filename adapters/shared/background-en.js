@@ -1,5 +1,6 @@
 // English translations keyed by the original Simplified Chinese messages.
 export default {
+  "扩展和本机服务版本不匹配。请使用同一份构建，等任务结束后重启本机服务，重新加载扩展并重连 MCP。": "Extension and local host builds differ. Use a matching build. When tasks finish, restart the host, reload the extension and reconnect MCP.",
   "Mori — 网页操作已暂停": "Mori — Page actions paused",
   "Mori — 打开 Agent 侧栏": "Mori — Open agent sidebar",
   "停": "II",

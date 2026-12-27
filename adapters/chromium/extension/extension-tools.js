@@ -1,5 +1,6 @@
 // adapters/shared/background-en.js
 var background_en_default = {
+  "\u6269\u5C55\u548C\u672C\u673A\u670D\u52A1\u7248\u672C\u4E0D\u5339\u914D\u3002\u8BF7\u4F7F\u7528\u540C\u4E00\u4EFD\u6784\u5EFA\uFF0C\u7B49\u4EFB\u52A1\u7ED3\u675F\u540E\u91CD\u542F\u672C\u673A\u670D\u52A1\uFF0C\u91CD\u65B0\u52A0\u8F7D\u6269\u5C55\u5E76\u91CD\u8FDE MCP\u3002": "Extension and local host builds differ. Use a matching build. When tasks finish, restart the host, reload the extension and reconnect MCP.",
   "Mori \u2014 \u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C": "Mori \u2014 Page actions paused",
   "Mori \u2014 \u6253\u5F00 Agent \u4FA7\u680F": "Mori \u2014 Open agent sidebar",
   "\u505C": "II",
@@ -61,6 +62,13 @@ function translator(messages) {
     if (!initialized) apply(saved?.[languageKey]);
   }
   return { tr: tr3, watchLanguage: watchLanguage3 };
+}
+
+// lib/bridge-version.mjs
+var bridgeRevision = 2;
+var compatibilityWarning = "\u6269\u5C55\u548C\u672C\u673A\u670D\u52A1\u7248\u672C\u4E0D\u5339\u914D\u3002\u8BF7\u4F7F\u7528\u540C\u4E00\u4EFD\u6784\u5EFA\uFF0C\u7B49\u4EFB\u52A1\u7ED3\u675F\u540E\u91CD\u542F\u672C\u673A\u670D\u52A1\uFF0C\u91CD\u65B0\u52A0\u8F7D\u6269\u5C55\u5E76\u91CD\u8FDE MCP\u3002";
+function compatiblePeer(localVersion, peer) {
+  return peer?.bridgeRevision === bridgeRevision && peer.version === localVersion;
 }
 
 // adapters/shared/settings.js
@@ -1769,6 +1777,9 @@ function createHoverListenerCache() {
 // adapters/shared/extension-tools.js
 var { tr: tr2, watchLanguage: watchLanguage2 } = translator(background_en_default);
 export {
+  bridgeRevision,
+  compatibilityWarning,
+  compatiblePeer,
   createHoverListenerCache,
   createOverlayController,
   createSettingsStore,

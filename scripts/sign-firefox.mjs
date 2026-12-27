@@ -48,7 +48,7 @@ async function copyTree(src, dest) {
 async function createSourceArchive() {
   const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-amo-source-'));
   try {
-    for (const rel of ['LICENSE', 'package.json', 'package-lock.json', 'lib/paths.mjs', 'lib/agent-channel.mjs', 'scripts/build.mjs']) {
+    for (const rel of ['LICENSE', 'package.json', 'package-lock.json', 'lib/paths.mjs', 'lib/agent-channel.mjs', 'lib/bridge-version.mjs', 'scripts/build.mjs']) {
       const target = path.join(stageDir, rel);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.copyFile(path.join(ROOT, rel), target);

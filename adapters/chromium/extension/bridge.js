@@ -1,6 +1,6 @@
 import { waitForBrowser } from './browser-wait.js';
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused, watchDialog, raceDialog, dialogOpen, describeShot } from './legacy.js';
-import { tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences, createHoverListenerCache } from './extension-tools.js';
+import { bridgeRevision, compatiblePeer, compatibilityWarning, tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences, createHoverListenerCache } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
 const navigating = new Set();
@@ -15,7 +15,7 @@ function traceLatency(stage, details = {}) {
   globalThis.__EMAO_LATENCY_DIAGNOSTICS__?.push({ stage, at: performance.now(), ...details });
 }
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
-const metadata = { adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
+const metadata = { bridgeRevision, adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
 const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter, waitForBrowser);
 const settingsStore = createSettingsStore(chrome, adapter);
 // Chromium exposes a single identity, so every page belongs to the same scope.
@@ -23,7 +23,7 @@ const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) })
 installWorkspaceTabs(chrome, groups, taskTabs);
 const features = { tabGroups: groups.supported, overlay: true, taskTabs: true, batchFeedback: 1, localConditions: 1, sequences: 1, sharedObservation: 1, implicitTargets: 1, observeViewport: 1, planConditions: 1, planRead: 1, frameConditions: 1, modalGuard: 1, concurrentControls: 1 };
 const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
-let socket, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
+let socket, hostMismatch = false, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
 // Stage reporting: the host must be able to tell a refusal that happened before
 // anything reached the page from a failure that may already have happened.
 let dispatchTrace = null;
@@ -150,6 +150,10 @@ async function connect() {
     };
     ws.onmessage = event => {
       let m; try { m = JSON.parse(event.data); } catch { return; }
+      if (m.type === 'ready') {
+        if (socket === ws) hostMismatch = !compatiblePeer(metadata.version, m);
+        return;
+      }
       if (m.type === 'cancel') { running.get(m.id)?.abort(); return; }
       if (m.type === 'visual_status' && m.pageId && !isPaused()) {
         const status = ['verifying', 'unknown', 'stopped', 'waiting', 'clear'].includes(m.status) ? m.status : 'confirmation';
@@ -245,7 +249,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   let task = settingsStore.handleMessage(m, sender);
   if (m?.type === 'status') task = settingsStore.read().then(settings => ({
-    ...metadata, connected: socket?.readyState === 1, paused: isPaused(), browserId, lastError, settings, features, capabilities,
+    ...metadata, connected: socket?.readyState === 1, paused: isPaused(), browserId,
+    lastError: lastError || (socket?.readyState === 1 && hostMismatch ? tr(compatibilityWarning) : ''), settings, features, capabilities,
   }));
   if (m?.type === 'setPaused') {
     if (m.paused !== false) for (const c of running.values()) c.abort();
