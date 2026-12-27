@@ -1,6 +1,7 @@
 node_modules/
 .state/
 dist/
+/lib/browser-use/core-transport.js
 /adapters/camoufox/extension/
 /adapters/firefox/extension/
 /adapters/chromium/extension/LICENSE
