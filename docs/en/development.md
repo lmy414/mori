@@ -2,7 +2,7 @@
 
 # Mori Development, Testing & Release
 
-Follow the [installation guide](installation.md) to prepare Windows, Node.js 22.19.0 or later and a browser. Run commands from the repository root. Sidebar ACP sessions and the independent stdio MCP server share the [local broker](protocol.md).
+Follow the [contribution guide](https://github.com/lmy414/mori/blob/main/CONTRIBUTING.md) to prepare Git and Node.js 22.19.0 or later. Run commands from the source root. The standard checks need no browser or native registration. See [installation](installation.md) for platform tests. Sidebar ACP sessions and the independent stdio MCP server share the [local broker](protocol.md).
 
 ## Repository Layout
 
@@ -22,6 +22,12 @@ mori/
 │   ├── agent-registry.mjs      # Discovery, registry queries and installation
 │   ├── manage-agents.mjs       # Native settings requests including mcpConfig
 │   ├── batch.mjs               # Sequential actions and stop conditions
+│   ├── bridge-version.mjs      # Extension, host and MCP compatibility
+│   ├── conditions.mjs          # Action conditions and validation
+│   ├── observe.mjs             # Observations, deltas and short references
+│   ├── operations.mjs          # Receipts and duplicate submission protection
+│   ├── plan.mjs, program.mjs   # Local plan validation and execution
+│   ├── sequence.mjs            # Action sequences and result verification
 │   ├── client.mjs              # Broker discovery, auto-launch, and HTTP client
 │   ├── connection.mjs          # /ws/client inventory subscriber with reconnect
 │   ├── files.mjs               # File validation, MIME detection, and no-overwrite writes
@@ -48,14 +54,15 @@ The extension uses [Tone UI](https://github.com/realchendahuang/tonenote) 1.2.0.
 ## Build & Lint
 
 ```powershell
-npm ci             # First install or after lockfile changes
-npm run build      # Bundle shared scripts and generate all three extension targets
-npm run lint:ext   # Validate Firefox and Camoufox extensions with web-ext
+npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --replace-registry-host=always
+npm run check      # Build, extension lint, unit and startup tests
 ```
+
+Installation preserves locked versions and integrity hashes. Run `npm run build` and `npm run lint:ext` separately to investigate failures. The build rewrites tracked Chromium assets. Review their diff before committing.
 
 Rebuild and reload after editing `sidebar-picker.js` or `picker.js`. `sidebar-workspace.js` saves and restores pages, `workspace-tabs.js` handles grouping and discard, and `task-tabs.js` manages temporary tab cleanup. After host changes, wait for tasks to finish, run `node bin/emao-browser.mjs restart` and reconnect clients.
 
-`lint:ext` requires zero errors for both Gecko targets. The 0.4.0 checks also report minimum-version notices for `tabGroups` and warnings about `data_collection_permissions` compatibility and dynamic `innerHTML` assignment. Review the reported source locations when investigating warnings.
+`lint:ext` requires zero errors for both Gecko targets. The current checks also report minimum-version notices for `tabGroups` and warnings about `data_collection_permissions` compatibility and dynamic `innerHTML` assignment. Review the reported source locations when investigating warnings.
 
 ## Test Suite
 
@@ -68,7 +75,7 @@ npm run test:firefox   # Real Firefox multi-container, tab groups, overlay, and 
 npm run test:camoufox  # Real Camoufox multi-identity fingerprints, Draft.js/React input, and persistence regression
 ```
 
-All real-browser suites use isolated temporary state directories, clean profiles, and local HTTP fixtures without touching your daily browser sessions.
+Use private state, fresh profiles and local fixtures. Set `EMAO_BROWSER_TEST_NO_SYSTEM_CLIPBOARD=1` for Camoufox to avoid system clipboard writes and record that skip. The ordinary `trial` connects to an existing browser. Prefer the [isolated trial](isolated-trial.md).
 
 Optional environment variables:
 
@@ -77,7 +84,24 @@ Optional environment variables:
 - `EMAO_BROWSER_HEADED=1`: Launch `test:firefox` with a visible browser window.
 - `EMAO_BROWSER_PYTHON`: Override Python executable for `test:camoufox` (falls back to `.state/runtime.json`).
 
+## Choose tests by impact
+
+Run `npm run check` for every change. Add relevant rows below. Record base and candidate commits, environment, commands, counts, failures and reasons for skips. List missing prerequisites explicitly.
+
+| Change | Additional coverage |
+| --- | --- |
+| Docs, forms or workflows | `node --test tests/project.test.mjs tests/pr-policy.test.mjs`. For workflows run `actionlint .github/workflows/checks.yml` and verify both jobs on a real PR. |
+| Host, MCP or sidebar | `node tests/first-action.mjs` and `node tests/entry-reconnect.mjs`. Check stale targets, receipts and no replay after reconnect. Test native registration changes manually in a separate Windows environment. |
+| Task pages, input or pause | Select `node tests/task-page.mjs`, `node tests/covered-target.mjs`, `node tests/native-dialog.mjs` and `node tests/edge-stall.mjs` for tab switches, frames, obstruction, prompts, paused writes and explicit resume. |
+| Extension, motion or screenshots | `npm run test:chromium`, `npm run test:local-actions` and `npm run test:screenshot`. Check full, reduced and off with stop always available. Verify page and element pixels, cropping, overlay hiding and overwrite protection. Inspect visible changes manually. |
+| Shared or Gecko code | Run `npm run test:firefox` and `npm run test:camoufox` on affected engines. Verify container, identity, focus and clipboard isolation. Justify any permission addition and cover denial. |
+| Upgrades | Build v0.5.0 separately. Set `MORI_PREVIOUS_ROOT` to its absolute directory and `EMAO_BROWSER_CHROME` to the browser executable. Run `node tests/upgrade.mjs` for fresh, mixed and matching builds, settings retention, first action and rollback. |
+
+The Edge harness `tests/browser-entries.mjs` exercises external stdio MCP and the native sidebar with a scripted ACP peer. Set `MORI_EDGE_EXECUTABLE` if needed. List live model results separately and only run them when authorized. For comparisons hold the model, tasks, timeouts, budget and animation tier constant. Report accuracy, time to first action, total time, call counts and sample size per entry point, including failures and slow cases.
+
 ## Packaging
+
+Signing and publication require explicit maintainer authorization. Synchronize package, lockfile and both source manifest versions. Review extension IDs, compatibility, permission changes, notices and both upgrade guides. Run the checks and affected platform suites in a fresh checkout. Keep the previous matching host and extensions for recovery.
 
 ```powershell
 npm run package
@@ -91,7 +115,7 @@ npm run package
 - `mori-host-<version>.tgz`
 - `sha256.json`
 
-Packaging checks for all three extension manifests and rejects `.state/`, `.profiles/`, `native-runtime.json` and `node_modules/` in the npm archive. The host package includes both READMEs and `docs/`. Inspect the file list with `tar -tf dist/mori-host-0.4.0.tgz` before release.
+Packaging checks for all three extension manifests and rejects `.state/`, `.profiles/`, `native-runtime.json` and `node_modules/` in the npm archive. The host package includes both READMEs and `docs/`. Inspect the archive with `tar -tf dist/mori-host-<version>.tgz` using the actual version. Verify the final signed file's digest and installation separately. On regression, pause distribution. After active tasks finish, restore a matching host and extension set, reconnect MCP and check settings and the first action. Use a reversal PR and preserve existing tags.
 
 ### Signing for Release Firefox
 

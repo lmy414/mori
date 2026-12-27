@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security · 私密安全报告
+    url: https://github.com/lmy414/mori/blob/main/SECURITY.md
+    about: Keep vulnerabilities and sensitive data out of public issues.
+  - name: Support · 安装与排查
+    url: https://github.com/lmy414/mori/blob/main/SUPPORT.md
+    about: Check setup, upgrade, connection and recovery steps first.
