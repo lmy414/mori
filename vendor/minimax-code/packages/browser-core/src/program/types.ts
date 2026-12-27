@@ -99,6 +99,7 @@ export type ProgramOp = ProgramOpBase &
     | { readonly op: 'press'; readonly target?: ProgramLocator; readonly key: string }
     | {
         readonly op: 'selectOption';
+        readonly byLabel?: boolean;
         readonly target: ProgramLocator;
         readonly values: readonly string[];
       }
@@ -529,7 +530,8 @@ export function parseProgramOp(raw: unknown): ProgramOp {
         ? raw.values.map((value) => boundedString(value, 'option'))
         : [];
       if (values.length === 0) throw invalid('selectOption needs at least one option.');
-      return { ...base, op: 'selectOption', target: parseLocator(raw.target), values };
+      return { ...base, op: 'selectOption', target: parseLocator(raw.target), values,
+        ...(raw.byLabel === true ? { byLabel: true } : {}) };
     }
     case 'read': {
       const what = raw.what;

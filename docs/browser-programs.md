@@ -37,7 +37,7 @@ programs.clear();
 
 | 原文件或目录 | 使用范围 |
 | --- | --- |
-| `packages/local-runtime-v2/src/service/browser-use/program/` | 原样引入 10 个文件。执行器调度 Worker，QuickJS 执行程序，guest API 发出操作。结果、计时、状态和语法定位沿用上游实现。 |
+| `packages/local-runtime-v2/src/service/browser-use/program/` | 引入 10 个文件。仅调整 `guest-library.ts` 的 `Locator.selectOption`，保留显式标签匹配方式。`sha256` 记录原件，`localSha256` 记录修改后的文件。执行器调度 Worker，QuickJS 执行程序，guest API 发出操作。结果、计时、状态和语法定位沿用上游实现。 |
 | `packages/local-runtime-v2/src/infra/async/settle.ts` | 异步收尾函数 `settleInBackground`。 |
 | `packages/agent-tools/src/desktop/local-browser-program.ts` | 文件原样保留。构建只取第 19 至 21 行的限制和第 174 至 203 行的 `readBrowserProgramInput`，无需引入桌面工具定义。 |
 | `src/browser-use/` 和 `scripts/build-browser-programs.mjs` | Mori 代码。提供会话生命周期、参数检查、独立 Worker 和脱敏警告。构建时将工作区导入指向上述代码。 |

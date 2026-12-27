@@ -37,7 +37,7 @@ The [manifest](../../vendor/minimax-code/programs.json) pins versions, the [upst
 
 | Source | Selection |
 | --- | --- |
-| `packages/local-runtime-v2/src/service/browser-use/program/` | All ten original files, including the executor, Worker, QuickJS runtime, guest library, timers, reports, state and syntax diagnostics. |
+| `packages/local-runtime-v2/src/service/browser-use/program/` | Ten files. Only `Locator.selectOption` in `guest-library.ts` changes to preserve explicit label matching. The manifest records upstream hashes under `sha256` and edited files under `localSha256`. |
 | `packages/local-runtime-v2/src/infra/async/settle.ts` | The original `settleInBackground` helper. |
 | `packages/agent-tools/src/desktop/local-browser-program.ts` | Stored intact. The build takes limits on lines 19–21 and `readBrowserProgramInput` on lines 174–203 to avoid the desktop tool definitions. |
 | `src/browser-use/` and `scripts/build-browser-programs.mjs` | Mori owns host lifetime, input checks, isolated Worker creation, redacted diagnostics and build-time workspace resolution. |

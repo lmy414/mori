@@ -29,9 +29,10 @@ npm run check
 | 文件 | 用途和改动 |
 | --- | --- |
 | `packages/browser-core/src/` | 取自 0.2.1 的 61 个源码文件。保留传输契约、语义快照、引用、动作检查、弹窗、写入记录和程序操作。排除普通脚本入口的 `browser-script-worker.ts`。 |
+| `program/types.ts`、`browser-extended-actions.ts` | 保留显式标签选择。程序只选可用选项，字符串仍优先匹配值。 |
 | `browser-query.ts` | 通过 `nextOffset` 分页，只返回请求范围，避免把其他行写入临时文件。 |
-| `program/page-script.ts` | 计算原生标签名称时排除标签关联的控件，避免选项文字混入精确名称。 |
-| `program/ops.ts` | 输入和选择前检查遮挡。指针移动后核对节点、框架、位置与链接，阻止误点替换后的控件。 |
+| `program/page-script.ts` | 计算原生标签名称时排除标签关联的控件，避免选项文字混入精确名称。在页面内只读检查可选项。 |
+| `program/ops.ts` | 输入和选择前检查遮挡。指针移动后核对节点、框架、位置与链接，阻止误点替换后的控件。等待延迟选项时只做读取，绑定节点后再执行一次选择。 |
 | `packages/browser-core/test/browser-selector-diagnostics.test.ts` | 原件不变。用 `node:test` 和严格断言执行原测试。 |
 | `scripts/build-browser-core.mjs` | 构建时从 `browser-script.ts` 只取第 39 至 51、76 和 1274 至 1317 行，用于超时与清理。禁用普通脚本执行。 |
 | `src/browser-use/core.mjs` | Mori 的单页绑定和权限入口。标签路由参考上游 `packages/tui/src/runtime/browser/headless-chrome-provider.ts` 的 `executeProgramOp`。 |
