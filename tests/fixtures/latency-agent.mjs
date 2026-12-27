@@ -35,7 +35,7 @@ async function newSession(params) {
     const tools = await client.listTools();
     const listRpcMs = performance.now() - start;
     assert.ok(wire, 'actual tools/list response was observed');
-    const sessionId = randomUUID();
+    const sessionId = params.sessionId ?? randomUUID();
     sessions.set(sessionId, { client, transport, env, wire, schema: { listRpcMs, toolsListBytes: Buffer.byteLength(wire) + 1,
       inputSchemaBytes: Buffer.byteLength(JSON.stringify(tools.tools[0].inputSchema)) }, createdAt, readyAt: now() });
     return { sessionId, configOptions: [modelOption] };
@@ -127,8 +127,9 @@ try {
     const ok = result => send({ id, result });
     const fail = error => send({ id, error: { code: -32000, message: error.message } });
     try {
-      if (method === 'initialize') ok({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { list: {} } }, authMethods: [] });
+      if (method === 'initialize') ok({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { list: {}, resume: {} } }, authMethods: [] });
       else if (method === 'session/new') ok(await newSession(params));
+      else if (method === 'session/resume') ok(await newSession(params));
       else if (method === 'session/list') ok({ sessions: [] });
       else if (method === 'session/set_config_option') ok({ configOptions: [modelOption] });
       else if (method === 'session/prompt') {

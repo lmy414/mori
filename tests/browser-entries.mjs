@@ -42,7 +42,7 @@ export async function checkEntries(html, exercise) {
         if (error) throw Error(error);
         return value;
       };
-      await exercise(h, call, entry);
+      await exercise(h, call, entry, panel);
       console.log('PASS', entry);
     } finally {
       await mcp?.client.close();
