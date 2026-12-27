@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/MiniMax-AI/minimax-code",
+  "commit": "83d6ef829e74471eef2ab0adfac9fad361c71967",
+  "packages": {
+    "@mavis/local-runtime-v2": "0.1.0",
+    "@mavis/agent-tools": "0.2.1",
+    "quickjs-emscripten": "0.31.0"
+  },
+  "sha256": {
+    "LICENSE": "28bb5c2948742f9f8d27ed84882844d09dff07cb5df64f20729875e8582a18ea",
+    "LICENSE-STATUS.md": "8aa32b807dd5bae4e8fb94c5de96ed91bb1e2d84b81c4a66ecd7cbfd9d4edc37",
+    "NOTICE": "82db0bb4f3d22f7438964afb4ce7458e533d4a81f5cf307de0c44a3a29acdaf7",
+    "THIRD_PARTY_NOTICES.md": "76cf1e90976f76b8fb04ed31a3ae3c96e75a349d962f3b8ce7c3cc914554704f",
+    "packages/agent-tools/src/desktop/local-browser-program.ts": "f29667bdfa0d764f3a196ffab511aff2789c30cabef6cb88701afe90120cc3a1",
+    "packages/local-runtime-v2/THIRD_PARTY_NOTICES.md": "554f3c57f3a7e0d7e3331f19748953883c3a9b2a56285668834c6149f6c8b385",
+    "packages/local-runtime-v2/src/infra/async/settle.ts": "7ed5b27efac7a044d834547e6f7f6abe6145c4889ff93855eade66970d8c9ce9",
+    "packages/local-runtime-v2/src/service/browser-use/program/browser-program-worker.ts": "b5edb84fa5cedf1eb4b8a42a81a1b9355ff40cc00e8354aaf4b4ae24c39067c8",
+    "packages/local-runtime-v2/src/service/browser-use/program/guest-library.ts": "3163f7aed561fa7868d8fd2af0d4eb391ef0f1c152639df9ebcea3d99a32e91b",
+    "packages/local-runtime-v2/src/service/browser-use/program/guest/syntax-error.ts": "d58940287346f4a3aa2570d46466b003611bcc1360a60b095a307b4cb2ff2d11",
+    "packages/local-runtime-v2/src/service/browser-use/program/guest/timers.ts": "e6d4fd57f4c6ae4d01475253cda8410cb2390cd0f4cf4a89f6e8fb23d50da6f1",
+    "packages/local-runtime-v2/src/service/browser-use/program/guest/worker-path.ts": "c71cf17b76b8945dfb5697bf0c4908e12c0a441dbaf33ce720ae398c835e3b73",
+    "packages/local-runtime-v2/src/service/browser-use/program/program-executor.ts": "e19a3ae240aad662f5dc4155bbf13cde12560b939e820ee938885d87d6a2a7fd",
+    "packages/local-runtime-v2/src/service/browser-use/program/program-result.ts": "ba5d6551178e7938cd1e2cbff5ca1e16531d9626fcc1b26e3e5c076831d3f592",
+    "packages/local-runtime-v2/src/service/browser-use/program/program-runtime.ts": "0c57c0c5d88ce8e829e99fe2d2456654b4f1d001c15215eaeaada3b96a1a2205",
+    "packages/local-runtime-v2/src/service/browser-use/program/state-store.ts": "bed0166f481cb39b7265923db91753d2834bc513c3a580311af2a77e0c26a435",
+    "packages/local-runtime-v2/src/service/browser-use/program/worker-protocol.ts": "4e54123aac69f354810480fd33ea5b64e2e08a07bbfdb98a5970f94aa419b158",
+    "packages/tui/THIRD_PARTY_NOTICES.md": "d71d76565e9a8ed36d914a35980efa5516e644c92f46873b3395afa49a6baca1"
+  }
+}
