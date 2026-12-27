@@ -488,6 +488,18 @@ try {
       && !/页面没有因此变化/.test(lazyRun.next) && lazyState.checked === false && lazyState.block > 0,
     JSON.stringify({ status: lazyRun.status, completed: lazyRun.completed, stopped: lazyRun.stopped, next: lazyRun.next, lazyState }));
 
+  // --- opening a page answers with its observation, so a plan can follow ------
+  const directUrl = `${url}direct`;
+  const opened = await call({ action: 'open', url: directUrl, newTab: true });
+  const directPlan = await call({ action: 'run', pageId: opened.pageId, operationId: 'e2e-open-then-run', plan: { version: 1, steps: [
+    { action: 'fill', selector: '#title', text: '打开即计划', expect: { selector: '#title', state: 'value', text: '打开即计划' } },
+  ] } });
+  check('an_open_carries_the_observation_a_plan_needs_without_another_turn',
+    opened.observation && Array.isArray(opened.observation.controls) && opened.observation.controls.length > 0
+      && opened.currentPageId === opened.pageId && /不必再 observe/.test(opened.next ?? '')
+      && directPlan.status === 'completed' && directPlan.completed[0]?.outcome === 'verified',
+    JSON.stringify({ pageId: opened.pageId, controls: opened.observation?.controls?.length, next: opened.next, status: directPlan.status, completed: directPlan.completed }));
+
   // --- a cover layer over an input must stop the write (single, batch, plan) -
   const coverUrl = `${url}cover`;
   const coverPage = await context.newPage();

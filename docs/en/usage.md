@@ -131,6 +131,10 @@ On failure, unexpected navigation or confirmation, inspect `completed`, `stopped
 | `screenshot` | Capture viewport or full page; saves locally and returns an MCP `image` block | `pageId`, `fullPage`, `saveAs` / `saveTo`, `showOverlay` |
 | `wait` | Wait for text or a control to appear/disappear, or wait a fixed timeout | `pageId`, `text`, `selector`, `ref`, `gone`, `timeout` |
 
+### Page observations after navigation
+
+`open`, `new_page` and `navigate` attach one compact observation by default so you can call `run` next. Use `observe: false` for navigation alone. The matching extension skips the snapshot. The result includes `observation: null` and `observationSkipped: true` while preserving task binding, document checks and error reporting. Older extensions may still read the page locally. Update both components together.
+
 ### Interaction & Input
 
 | Action | Description | Key Parameters |

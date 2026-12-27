@@ -324,6 +324,7 @@ async function runPage(p, frameId, args) {
   return response.result;
 }
 async function observe(p, a = {}) {
+  traceLatency('observe-start', { sharedContext: a.sharedContext === true });
   const revision = revisions.get(p.tabId) || 0;
   if (navigating.has(p.tabId)) throw Error('STALE_TARGET：页面正在跳转。');
   const frameId = await frame(p, a), documentId = await frameDocument(p, frameId);
@@ -332,17 +333,36 @@ async function observe(p, a = {}) {
   if (navigating.has(p.tabId) || revision !== (revisions.get(p.tabId) || 0) || documentId !== await frameDocument(p, frameId)) throw Error('STALE_TARGET：观察期间页面已跳转。');
   return { ...value, pageId: p.id, frameId, revision, frames };
 }
+// The cheap half of an observation: the invalidation and document checks that
+// guard a read, without reading the page at all.
+async function checkStable(p, a = {}) {
+  const revision = revisions.get(p.tabId) || 0;
+  if (navigating.has(p.tabId)) throw Error('STALE_TARGET：页面正在跳转。');
+  const frameId = await frame(p, a), documentId = await frameDocument(p, frameId);
+  if (navigating.has(p.tabId) || revision !== (revisions.get(p.tabId) || 0) || documentId !== await frameDocument(p, frameId)) throw Error('STALE_TARGET：页面已跳转。');
+  return { pageId: p.id, frameId, revision };
+}
 async function frameDocument(p, frameId) {
   const info = await chrome.webNavigation.getFrame({ tabId:p.tabId, frameId }).catch(() => null);
   if (!info) throw Error('STALE_TARGET：目标框架已失效。');
   return info.documentId;
 }
+// Actions whose attached read the host may switch off with observe:false.
+const OPTIONAL_READ = new Set(['open', 'new_page', 'navigate']);
 async function feedback(p, a, result) {
   traceLatency('feedback-start');
   try {
     if (a.settleObservation && legacyLatency()) {
       await runPage(p, a.frameId ?? 0, { action: 'settle_observation', ...a.settleObservation });
       a = { ...a, settleObservation: undefined };
+    }
+    // observe:false means the page is not read at all. The checks that guard a
+    // read still run, and an open dialog is still reported, so the opt-out
+    // never turns a blocked page into a clean success.
+    if (a.observe === false && OPTIONAL_READ.has(a.action)) {
+      await checkStable(p, a);
+      if (dialogOpen(p.tabId)) throw Error('DIALOG_OPEN：页面对话框打开中，无法读取当前页面。');
+      return { ...result, observation: null, observationSkipped: true };
     }
     return { ...result, observation: await observe(p, { ...a, ref: undefined, selector: undefined, role: undefined, name: undefined, limit: 80, maxText: 1600 }) };
   }

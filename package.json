@@ -59,6 +59,7 @@
     "trial": "node scripts/trial.mjs",
     "test:chromium": "node tests/chromium.mjs",
     "test:local-actions": "node tests/local-actions.mjs",
+    "test:navigate-observe": "node tests/navigate-observe.mjs",
     "test:panel-status": "node tests/panel-status.mjs",
     "test:trial-exit": "node tests/trial-exit.mjs",
     "test:isolated-trial": "node tests/isolated-trial.mjs",

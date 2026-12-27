@@ -121,8 +121,13 @@ test('SDK discovery, browser binding and metadata use an independent session per
   assert.equal(b.requests[1].clientName, 'fixture-two');
   assert.notEqual(b.requests[1].sessionId, a.requests[0].sessionId);
   const newPage = { action: 'new_page', front: true, autoGroup: false, overlay: false, url: a.pageUrl };
-  assert.equal(result(await call(newPage)).pageId, a.pageId);
-  for (const [key,value] of Object.entries(newPage)) assert.equal(a.requests.at(-1)[key], value);
+  const opened = result(await call(newPage));
+  assert.equal(opened.pageId, a.pageId);
+  const newPageRequest = a.requests.filter(request => request.action === 'new_page').at(-1);
+  for (const [key,value] of Object.entries(newPage)) assert.equal(newPageRequest[key], value);
+  // Opening a page also records its current observation for this task, so the
+  // next call can be a plan instead of another lookup.
+  assert.ok('observation' in opened, JSON.stringify(opened));
   assert.deepEqual(result(await call({ action: 'unbind' })), { bound: null });
   error(await call({ action: 'list_pages' }), /多个浏览器/);
   assert.equal(result(await second.call({ action: 'list_pages' })).browserId, b.id);
