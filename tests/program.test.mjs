@@ -55,6 +55,66 @@ const dynamicFormPlan = {
   ],
 };
 
+test('an optional read follows a completed run once and is never replayed or journalled', async t => {
+  const { call, page } = await setup(t);
+  const first = await call({ action: 'observe' });
+  const request = { action: 'run', operationId: 'one-feedback', observation: true,
+    plan: { version: 1, steps: [{ action: 'click', name: '保存草稿' }] } };
+  const writes = () => page.log.filter(a => a.action === 'click').length;
+  const result = await call(request);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.observation.diff.baseline, first.observationId);
+  assert.equal(result.observation.revision, first.revision);
+  assert.equal(writes(), 1);
+  const count = page.requests.length;
+  const replay = await call(request);
+  assert.deepEqual(replay.completed, result.completed);
+  assert.equal(replay.observation, undefined);
+  assert.equal(page.requests.length, count);
+  const journal = await call({ action: 'result', observation: false });
+  assert.equal(journal.observation, undefined);
+  assert.equal(writes(), 1);
+});
+
+test('an optional read rejects a replaced frame document before registering its refs', async t => {
+  const { call, page } = await setup(t);
+  await call({ action: 'observe' });
+  const handle = page.handle;
+  page.handle = async args => {
+    const answer = await handle(args);
+    if (args.action === 'snapshot') return { ...answer, documentId: 'replacement', frameId: 17 };
+    return answer;
+  };
+  const result = await call({ action: 'run', operationId: 'frame-changed', observation: true,
+    plan: { version: 1, steps: [{ action: 'click', name: '保存草稿' }] } });
+  assert.equal(result.status, 'completed');
+  assert.equal(result.observation, null);
+  assert.match(result.observationError, /STALE_TARGET/);
+  assert.equal(result.safeToContinue, false);
+  assert.equal(page.log.length, 1);
+});
+
+test('a failed final read keeps the action receipt and cannot cause another write', async t => {
+  const { call, page } = await setup(t);
+  await call({ action: 'observe' });
+  const handle = page.handle;
+  page.handle = args => {
+    if (args.action === 'snapshot') throw Error('STALE_TARGET');
+    return handle(args);
+  };
+  const request = { action: 'run', operationId: 'lost-feedback', observation: true,
+    plan: { version: 1, steps: [{ action: 'click', name: '保存草稿' }] } };
+  const result = await call(request);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.observation, null);
+  assert.match(result.observationError, /STALE_TARGET/);
+  assert.equal(result.safeToContinue, false);
+  const replay = await call(request);
+  assert.equal(replay.status, 'completed');
+  assert.equal(replay.safeToContinue, false);
+  assert.equal(page.log.length, 1);
+});
+
 test('observe returns short refs, redacts sensitive controls and never exposes raw page values', async t => {
   const { call } = await setup(t);
   const observation = await call({ action: 'observe' });

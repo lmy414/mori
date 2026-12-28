@@ -1,5 +1,5 @@
 import { notifyVisual, visualTarget } from './overlay-controller.js';
-import { waitForDomQuiet } from './dom-quiet.js';
+import { waitForDomQuiet, watchClickOutput } from './dom-quiet.js';
 
 (() => {
   if(globalThis.__EMAO_PAGE_TOOLS__)return;
@@ -369,12 +369,18 @@ import { waitForDomQuiet } from './dom-quiet.js';
       deadline = setTimeout(() => finish({ satisfied: false }), timeout);
     });
   }
-  async function settleObservation(a) {
-    const timeoutMs = Math.max(0, Math.min(420, a.timeout ?? 180));
-    const roots = [document, ...walk().nodes.map(el => el.shadowRoot).filter(Boolean)];
-    return waitForDomQuiet(roots, record => !insideOverlay(record.target) &&
-      !(record.type === 'attributes' && record.attributeName?.startsWith('data-emao-')), {
-      initialMs: a.initialMs ?? timeoutMs, timeoutMs, quietMs: 45,
+  const observationRoots = () => [document, ...walk().nodes.map(el => el.shadowRoot).filter(Boolean)];
+  const relevantChange = record => !insideOverlay(record.target) &&
+    !(record.type === 'attributes' && record.attributeName?.startsWith('data-emao-')) &&
+    !(record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every(overlayNode));
+
+  function settleObservation(a) {
+    const initialMs = Math.max(0, Math.min(420, a.timeout ?? 180));
+    const roots = observationRoots();
+    return waitForDomQuiet(roots, relevantChange, {
+      initialMs, quietMs: 45, timeoutMs: Math.min(420, initialMs + 45),
+      outputChanged: a.outputChanged === true,
+      busy: () => roots.some(root => [...root.querySelectorAll('[aria-busy="true" i]')].some(visible)),
     });
   }
   function modalState() {
@@ -441,8 +447,12 @@ import { waitForDomQuiet } from './dom-quiet.js';
     if(a.action==='wait_ready')return waitForReady(a);
     if(a.action==='modal_state')return modalState();
     if(a.action==='snapshot'||a.action==='find'){
-      if(a.settleObservation)await settleObservation(a.settleObservation);
-      return snapshot(a);
+      const settle = a.settleObservation && await settleObservation(a.settleObservation);
+      // A compact terminal read needs enough text to carry the outcome.
+      // Leave explicit text budgets and full Gecko snapshots intact.
+      const result = snapshot(settle && a.compact && a.maxText === undefined ? { ...a, maxText: 1600 } : a);
+      if (settle) result.settle = settle;
+      return result;
     }
     if(a.action==='check_state')return localCondition(a.condition);
     if(a.action==='select_text'){
@@ -518,12 +528,13 @@ import { waitForDomQuiet } from './dom-quiet.js';
       // A pointer action needs a reachable target; keyboard input needs focus.
       if(record.action!=='press'&&occluded(el))throw Error('TARGET_OCCLUDED：目标被遮挡，真实操作无法到达。');
       if(['fill','type','insert_text','clear','press'].includes(record.action)&&!focused(el))throw Error('TARGET_NOT_FOCUSED：目标没有获得焦点，输入可能送到别处。');
+      if (record.action === 'click') record.finishOutput = watchClickOutput(observationRoots(), relevantChange, visible);
       return {ok:true};
     }
     if(a.action==='native_release'||a.action==='native_finish'){
       const record=nativeOperations.get(a.operationId);if(!record)throw Error('STALE_TARGET：原生操作文档已失效。');
       nativeOperations.delete(a.operationId);document.documentElement.removeAttribute(record.attribute);record.el?.removeAttribute(record.attribute);
-      if(a.action==='native_release')return {ok:true};
+      if(a.action==='native_release')return {ok:true, outputChanged:record.finishOutput?.()};
       const {el,before,action,insertion}=record,targetReplaced=!!el&&!el.isConnected;
       // A replacement may be inspected for diagnostics; no input is replayed and
       // the old ref remains stale. Ambiguous replacements are never guessed.
@@ -562,8 +573,13 @@ import { waitForDomQuiet } from './dom-quiet.js';
     if(needsFocus)el.focus({preventScroll:true});
     await verifyEffect(el,a,{requireFocus:needsFocus,requirePointer:a.action!=='press',signature:targetSignature,rect:preparedRect});
     assertModalState(a.expectedModalState);
-    let domEdit;
-    if(a.action==='click'){el.focus();assertModalState(a.expectedModalState);markMutated();el.click();}
+    let domEdit, outputChanged;
+    if (a.action === 'click') {
+      el.focus();
+      assertModalState(a.expectedModalState);
+      const finishOutput = watchClickOutput(observationRoots(), relevantChange, visible);
+      try { markMutated(); el.click(); } finally { outputChanged = finishOutput(); }
+    }
     else if(a.domInput&&['fill','type','insert_text','clear'].includes(a.action))domEdit=editInFirefox(el,a,before);
     else if(a.action==='fill')edit(el,a.text||'',a.expectedModalState);
     else if(a.action==='press')pressInFirefox(el,a.key);
@@ -587,7 +603,7 @@ import { waitForDomQuiet } from './dom-quiet.js';
     const after=el.isConnected?describe(el):null;
     const verified=domEdit?!!after&&readValue(el)===domEdit.expected:a.action==='fill'?!!after&&(el.isContentEditable?el.textContent:el.value)===(a.text||''):a.action==='check'?el.checked===(a.checked??true):a.action==='select'?[...el.selectedOptions].some(o=>o.value===a.text||o.label===a.text):null;
     const mismatch = a.domInput ? '操作未达到预期，请重读 snapshot 核对当前值，再决定后续动作。' : '填写未达到预期，请重读 snapshot；富文本建议 clear + insert_text，或 clipboard_write 后 Control+V。';
-    return {ok:true,action:a.action,...(a.domInput&&{inputSource:'dom'}),outcome:verified===true?'state_verified':'dispatched',stateChangeVerified:verified,writeVerification:a.action==='fill'||domEdit?{expectedCharacters:count(domEdit?.expected??(a.text||'')),actualCharacters:after?count(domEdit?readValue(el):measured(el)):null,matched:verified,targetReplaced:!after}:undefined,verificationFailure:verified===false?{code:after?'WRITE_MISMATCH':'TARGET_REPLACED_DURING_INPUT',reason:after?'当前字段值未达到预期，页面可能拒绝或改写了填写内容。':'填写过程中目标节点被替换，原引用已失效。'}:undefined,target:{ref:before.ref,role:before.role,name:before.name,context:before.context},before,after,businessOutcome:'unverified',next:verified===false?mismatch:'根据 observation 中的页面状态确认结果；异步保存未完成时使用 wait 或 snapshot，不要因没有报错就宣称成功。'};
+    return {ok:true,action:a.action,...(outputChanged && { outputChanged }),...(a.domInput&&{inputSource:'dom'}),outcome:verified===true?'state_verified':'dispatched',stateChangeVerified:verified,writeVerification:a.action==='fill'||domEdit?{expectedCharacters:count(domEdit?.expected??(a.text||'')),actualCharacters:after?count(domEdit?readValue(el):measured(el)):null,matched:verified,targetReplaced:!after}:undefined,verificationFailure:verified===false?{code:after?'WRITE_MISMATCH':'TARGET_REPLACED_DURING_INPUT',reason:after?'当前字段值未达到预期，页面可能拒绝或改写了填写内容。':'填写过程中目标节点被替换，原引用已失效。'}:undefined,target:{ref:before.ref,role:before.role,name:before.name,context:before.context},before,after,businessOutcome:'unverified',next:verified===false?mismatch:'根据 observation 中的页面状态确认结果；异步保存未完成时使用 wait 或 snapshot，不要因没有报错就宣称成功。'};
   }
   function snapshot(a={}){
     observations++;

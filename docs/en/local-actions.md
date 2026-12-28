@@ -33,6 +33,8 @@ Compact observations list visible controls only. Check `inViewport` for on-scree
 
 ## run
 
+Pass `observation: true` to request the page result after completion. See [action feedback](browser-feedback.md) for pending states and how to check a receipt without repeating a write.
+
 A plan is **data**, not code. The host validates it against a whitelist and interprets it; the extension never interprets a plan, and neither plan data nor page text can become an executable instruction.
 
 ```json

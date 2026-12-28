@@ -6,6 +6,19 @@ export const geckoSequenceFixture = `<!doctype html><meta charset="utf-8"><title
 <label>Title<input id="title"></label><button id="hover" type="button">Hover target</button><label>Attachment<input id="file" type="file"></label>
 <button id="menu" type="button">Open asynchronous option</button><span id="options"></span><button id="review" type="button">Open review</button>
 <dialog id="modal"><button id="close" type="button">Close review</button></dialog><output id="saved"></output><button id="risk" type="button">Generate</button>
+<button id="async-status">Check progress</button><output id="progress" role="status"></output>
+<script>
+  document.querySelector('#async-status').onclick = () => {
+    const status = document.querySelector('#progress');
+    status.setAttribute('aria-busy', 'true');
+    status.textContent = 'pending';
+    setTimeout(() => status.textContent = 'checking', 20);
+    setTimeout(() => {
+      status.textContent = 'finished';
+      status.removeAttribute('aria-busy');
+    }, 150);
+  };
+</script>
 <div style="height:1000px"></div>
 <script>document.querySelector('#hover').onpointerenter=()=>document.querySelector('#hover').dataset.seen='yes';document.querySelector('#menu').onclick=()=>setTimeout(()=>{if(!document.querySelector('#option')){const b=document.createElement('button');b.id='option';b.textContent='Late option';b.onclick=()=>document.querySelector('#saved').textContent='selected';document.querySelector('#options').append(b)}},130);document.querySelector('#review').onclick=()=>document.querySelector('#modal').showModal();document.querySelector('#close').onclick=()=>document.querySelector('#modal').close();document.querySelector('#risk').onclick=()=>document.querySelector('#risk').dataset.clicked='yes';</script>`;
 
@@ -28,6 +41,10 @@ export async function verifyGeckoSequence({ call, runDir }) {
   assert.equal((await value(`document.querySelector('#saved').textContent`)), 'selected');
   assert.equal((await value(`document.querySelector('#file').files[0]?.name`)), 'sequence-attachment.txt');
   assert.equal((await value(`document.querySelector('#hover').dataset.seen`)), 'yes');
+  const progress = await seq([{ action: 'click', ref: ref('Check progress') }, { action: 'snapshot' }]);
+  assert.equal(progress.status, 'completed');
+  assert.ok(progress.observation.alerts.some(a => a.text === 'finished'));
+  assert.equal(progress.observation.settle.reason, 'quiet');
   const opened = await seq([{ action: 'click', ref: ref('Open review') }, { action: 'fill', ref: ref('Title'), text: 'forbidden' }]);
   assert.equal(opened.status, 'stopped');
   assert.equal(opened.stopped.code, 'UNEXPECTED_DIALOG');
