@@ -297,6 +297,37 @@ test('DOM quiet observes late relevant mutations, ignores overlay churn and rele
   assert.equal(observer.disconnected, true);
 });
 
+test('DOM quiet ignores identical attribute writes and reports stuck busy output', async t => {
+  const original = globalThis.MutationObserver;
+  const watchers = [];
+  globalThis.MutationObserver = class {
+    constructor(callback) { this.callback = callback; watchers.push(this); }
+    observe() {}
+    disconnect() { this.closed = true; }
+  };
+  t.after(() => { if (original) globalThis.MutationObserver = original; else delete globalThis.MutationObserver; });
+  const root = { getAttributeNS: () => 'unchanged' };
+  const same = waitForDomQuiet([root], () => true, { initialMs: 5, timeoutMs: 60, busy: () => false });
+  watchers[0].callback([{ type: 'attributes', target: root, oldValue: 'unchanged', attributeName: 'class' }]);
+  assert.equal((await same).reason, 'no_change');
+  const busy = await waitForDomQuiet([root], () => true, {
+    outputChanged: true, quietMs: 5, timeoutMs: 20, busy: () => true,
+  });
+  assert.equal(busy.pending, true);
+  assert.equal(busy.reason, 'busy');
+  let pending = true;
+  const cleared = waitForDomQuiet([root], () => true, {
+    outputChanged: true, quietMs: 5, timeoutMs: 80, busy: () => pending,
+  });
+  pending = false;
+  watchers.at(-1).callback([{ type: 'childList' }]);
+  const settled = await cleared;
+  assert.equal(settled.busyCleared, true);
+  assert.equal(settled.pending, false);
+  assert.equal(busy.busyCleared, undefined);
+  assert.ok(watchers.every(w => w.closed));
+});
+
 test('hover listener cache only reuses conservative proofs and invalidates by document, revision, target and pointer state', () => {
   const cache = createHoverListenerCache(), proof = { ref: 'ref', documentId: 'doc' };
   cache.remember(1, 0, proof, false, 'ordinary');

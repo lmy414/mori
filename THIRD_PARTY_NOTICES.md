@@ -20,6 +20,10 @@ Copyright (c) 2026 MiniMax Code. The host package includes the [MIT license](ven
 
 The Node Worker loads `quickjs-emscripten` 0.31.0 from npm. Its [two MIT notices](vendor/quickjs-LICENSE.txt) cover the binding and the QuickJS engine. The original [runtime](vendor/minimax-code/packages/local-runtime-v2/THIRD_PARTY_NOTICES.md) and [TUI](vendor/minimax-code/packages/tui/THIRD_PARTY_NOTICES.md) notices describe the wider upstream project.
 
+### Browser feedback
+
+The [action feedback source notes](docs/en/browser-feedback.md) identify the adapted portions of [MiniMax Code](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/LICENSE) (MIT, Copyright (c) 2026 MiniMax Code) and [browser-use](https://github.com/browser-use/browser-use/blob/f109c3840bbbc707277928d5ffc0b3d3626f261b/LICENSE) (MIT, Copyright (c) 2024 Gregor Zunic). Their permission and warranty notices are retained in [dom-quiet.js](adapters/shared/dom-quiet.js) and in each extension's bundled page tools.
+
 ### Other runtime libraries
 
 - `@agentclientprotocol/sdk`: Agent Client Protocol client and proxy (Apache-2.0).

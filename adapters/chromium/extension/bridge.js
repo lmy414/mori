@@ -927,7 +927,10 @@ async function executePage(p, a, signal, onDragStart, batchFeedback) {
           clip: { ...region, scale }, captureBeyondViewport: true });
         result = describeShot({ data: r.data, format, quality, region, viewport: box.viewport, scale, dpr: box.dpr, url: p.url, element: true });
       }
-    } finally { await runPage(p, f, { action: 'native_release', operationId: prep.proof.operationId }).catch(() => {}); }
+    } finally {
+      const released = await runPage(p, f, { action: 'native_release', operationId: prep.proof.operationId }).catch(() => null);
+      if (a.action === 'click' && result && released?.outputChanged) result.outputChanged = true;
+    }
   } else if (a.action === 'screenshot' && a.fullPage) {
     // fullPage keeps its original meaning: the whole document as an unlimited
     // PNG. It is the archive path, so it takes no limiting option.
@@ -957,7 +960,8 @@ async function executePage(p, a, signal, onDragStart, batchFeedback) {
   if (batchFeedback?.defer === true) return value;
   if (['evaluate','screenshot','download','download_url'].includes(a.action)) return value;
   const settleObservation = (a.action === 'click' || a.action === 'press' && a.key === 'Enter') && !navigating.has(p.tabId) && value.revision === p.revision
-    ? { timeout: batchFeedback?.sequence ? 360 : 180 } : undefined;
+    ? { timeout: batchFeedback?.sequence ? 360 : 180, outputChanged: value.outputChanged } : undefined;
+  delete value.outputChanged;
   const observed = await feedback(p, { ...a, settleObservation, frameId: f, frame: undefined, frameRef: undefined }, value);
   if (batchFeedback && !['navigate','reload'].includes(a.action) && observed.observation && observed.observation.revision !== value.revision) return { ...observed, unexpectedNavigation:true };
   return observed;
