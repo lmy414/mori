@@ -3,7 +3,8 @@ Closes #
 
 ## Change · 改动
 
-<!-- Reproduction, cause, scope and exclusions. Explain permission, data and upgrade impact. -->
+<!-- Reproduction, cause, scope and exclusions. Explain permission, data and upgrade impact.
+For complex mechanisms, explain the reuse decision and point to any source notes and license notices. -->
 
 ## Evidence · 验证
 
