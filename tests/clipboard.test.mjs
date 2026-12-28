@@ -89,7 +89,8 @@ test('linux picks wayland, xclip or xsel and reports when none exists', async ()
   assert.equal(clipboardBackend({ ...xsel.env, PATH: `${xclip.dir}:${xsel.dir}` }, 'linux').kind, 'xclip');
 });
 
-test('linux clipboard round-trips unicode, newlines and empty text through xclip', async () => {
+test('linux clipboard round-trips unicode, newlines and empty text through xclip', async t => {
+  if (process.platform !== 'linux') return t.skip('Linux clipboard backend');
   const store = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'emao-clip-')), 'clipboard.txt');
   await fs.writeFile(store, '');
   const { dir } = await toolDir({ xclip: xclipScript(store) });
