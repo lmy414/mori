@@ -14,7 +14,7 @@ export default {
   "无法打开 Agent 侧栏：{0}": "Cannot open agent sidebar: {0}",
   "无法打开设置：{0}": "Cannot open settings: {0}",
   "切换暂停失败：{0}": "Could not change pause state: {0}",
-  "本地连接未安装：{0}。请运行 scripts/install-native.ps1。": "Local connection not installed: {0}. Run scripts/install-native.ps1.",
+  "本地连接未安装：{0}。请运行 {1}。": "Local connection not installed: {0}. Run {1}.",
   "无效连接配置": "Invalid connection settings",
   "浏览器服务连接中断": "Browser service disconnected",
   "浏览器标识尚未就绪，请稍后重试。": "Browser identity is not ready. Try again shortly.",

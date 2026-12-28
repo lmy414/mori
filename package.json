@@ -52,6 +52,7 @@
     "adapters/camoufox/container-bootstrap.js",
     "adapters/camoufox/requirements.txt",
     "scripts/install-native.ps1",
+    "scripts/install-native.mjs",
     "README.md",
     "README.zh-CN.md",
     "docs/",

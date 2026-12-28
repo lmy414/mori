@@ -10,10 +10,21 @@ Mori needs a local host and a browser extension. Once installed, you can [connec
 
 Update the source in your existing checkout and keep the installed extension and profile. If `origin` still points to the old repository, run `git remote set-url origin https://github.com/lmy414/mori.git`. Let browser tasks finish, then run these commands from the updated checkout.
 
+Windows PowerShell:
+
 ```powershell
 npm ci
 npm run build
 .\scripts\install-native.ps1
+node bin/emao-browser.mjs restart
+```
+
+Linux (Bash):
+
+```bash
+npm ci
+npm run build
+node scripts/install-native.mjs
 node bin/emao-browser.mjs restart
 ```
 
@@ -29,8 +40,9 @@ To roll back, restore both v0.5.0 components, restart the host and reconnect cli
 
 ## Prerequisites
 
-- **OS**: Windows 10 or Windows 11
+- **OS**: Windows 10 or Windows 11; Linux (requires an X11 or Wayland session)
 - **Node.js**: 22.19.0 or later
+- **Linux clipboard tool** (required for `clipboard_read` / `clipboard_write`): one of `xclip`, `xsel`, or `wl-clipboard`
 - **Browser** (one or more):
   - Google Chrome or Microsoft Edge
   - Firefox 128 or later (139+ recommended for native tab groups)
@@ -38,7 +50,9 @@ To roll back, restore both v0.5.0 components, restart the host and reconnect cli
 
 ## Use the host package
 
-If you have `mori-host-0.5.0.tgz`, it includes all three built extensions. Open PowerShell in the download directory, extract the archive to a new permanent folder and install runtime dependencies. Continue with [host registration](#register-the-native-messaging-host). Run subsequent commands in the extracted directory.
+If you have `mori-host-0.5.0.tgz`, it includes all three built extensions. Open a terminal in the download directory, extract the archive to a new permanent folder and install runtime dependencies. Continue with [host registration](#register-the-native-messaging-host). Run subsequent commands in the extracted directory.
+
+Windows PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Path mori-host
@@ -47,11 +61,31 @@ Set-Location mori-host
 npm install --omit=dev
 ```
 
+Linux (Bash):
+
+```bash
+mkdir -p mori-host
+tar -xzf mori-host-0.5.0.tgz -C mori-host --strip-components 1
+cd mori-host
+npm install --omit=dev
+```
+
 ## Clone and Build
 
 For a source installation, clone and build the repository. Use the host and extension from the same version. The source checkout may include features ahead of the latest GitHub release.
 
+Windows PowerShell:
+
 ```powershell
+git clone https://github.com/lmy414/mori.git
+cd mori
+npm ci
+npm run build
+```
+
+Linux (Bash):
+
+```bash
 git clone https://github.com/lmy414/mori.git
 cd mori
 npm ci
@@ -62,19 +96,31 @@ npm run build
 
 ## Register the Native Messaging Host
 
-Browser extensions locate or launch the local broker through the Native Messaging host `com.emaostudio.browser`. Run from the repository root:
+Browser extensions locate or launch the local broker through the Native Messaging host `com.emaostudio.browser`. Run the script for your platform from the repository root.
+
+Windows PowerShell:
 
 ```powershell
 .\scripts\install-native.ps1
 ```
 
-The script performs three steps:
+Linux (Bash):
 
-1. Generates the host launcher and Chromium/Firefox native manifests under `.state/native/`.
-2. Writes `HKCU\Software\<Vendor>\NativeMessagingHosts\com.emaostudio.browser` for Chrome, Edge, Chromium, and Mozilla.
-3. Saves detected Node.js, Firefox, and Python paths in `.state/runtime.json` (git-ignored).
+```bash
+node scripts/install-native.mjs
+```
+
+Both scripts perform three steps:
+
+1. Generate the host launcher and Chromium/Firefox native manifests under `.state/native/`.
+2. Register `com.emaostudio.browser` for the current user: Windows writes the `HKCU\Software\<Vendor>\NativeMessagingHosts\com.emaostudio.browser` keys; Linux writes `NativeMessagingHosts/com.emaostudio.browser.json` under each detected Chromium config directory, or `~/.mozilla/native-messaging-hosts/com.emaostudio.browser.json` for Firefox.
+3. Save detected Node.js, Firefox, and Python paths in `.state/runtime.json` (git-ignored).
+
+Linux registration is per-user and only touches detected browser config directories, so it needs no root privileges. Browsers that are not installed are skipped instead of getting unrelated config directories.
 
 To specify non-default paths for Firefox or a Camoufox Python virtual environment:
+
+Windows PowerShell:
 
 ```powershell
 .\scripts\install-native.ps1 `
@@ -82,7 +128,13 @@ To specify non-default paths for Firefox or a Camoufox Python virtual environmen
   -Python "<path-to-venv>/Scripts/python.exe"
 ```
 
-Re-running `install-native.ps1` without `-Firefox` or `-Python` preserves existing valid paths stored in `.state/runtime.json`.
+Linux (Bash):
+
+```bash
+node scripts/install-native.mjs --firefox "<path-to-firefox>" --python "<path-to-python>"
+```
+
+Re-running the installer without `-Firefox`/`-Python` (Linux: `--firefox`/`--python`) preserves existing valid paths stored in `.state/runtime.json`.
 
 ## Browser Setup
 
@@ -95,7 +147,7 @@ Change the language anytime under **Settings → Chat & appearance → Language*
 1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
 2. Enable **Developer mode**.
 3. Click **Load unpacked** and select `adapters/chromium/extension`.
-4. The manifest includes a fixed public key so the extension ID matches the `allowed_origins` registered by `install-native.ps1`.
+4. The manifest includes a fixed public key so the extension ID matches the `allowed_origins` written by the installer.
 5. After pulling updates and running `npm run build`, click **Reload** on Mori in the extensions list.
 
 Click the Mori toolbar icon (a white M on black) to open the sidebar. Check the version and connection under **Settings → Connection**.
@@ -161,8 +213,16 @@ python -m venv "<path-to-camoufox-venv>"
 
 3. Register the Python path or set `EMAO_BROWSER_PYTHON`.
 
+Windows PowerShell:
+
 ```powershell
 .\scripts\install-native.ps1 -Python "<path-to-camoufox-venv>/Scripts/python.exe"
+```
+
+Linux (Bash):
+
+```bash
+node scripts/install-native.mjs --python "<path-to-camoufox-venv>/bin/python"
 ```
 
 4. Launch a workspace window.
@@ -235,8 +295,8 @@ The MCP server and browser extensions must share the same state directory to rea
 | `EMAO_BROWSER_AGENT_REGISTRY_URL` | Override the ACP registry URL | Official ACP Registry |
 | `EMAO_BROWSER_NPX_CLI` | Path to npm’s `npx-cli.js` | Auto-detected |
 | `EMAO_BROWSER_DEFAULT_BROWSER` | Initial `browserId` bound by a new MCP session | Unset |
-| `EMAO_BROWSER_PYTHON` | Path to `python.exe` for Camoufox | `.state/runtime.json` |
-| `EMAO_BROWSER_FIREFOX` | Path to `firefox.exe` for Firefox tests | `.state/runtime.json` or auto-detected |
+| `EMAO_BROWSER_PYTHON` | Path to the Python executable for Camoufox | `.state/runtime.json` |
+| `EMAO_BROWSER_FIREFOX` | Path to the Firefox executable for Firefox tests | `.state/runtime.json` or auto-detected |
 | `EMAO_BROWSER_CHROME` | Path to Chrome or Edge executable for Chromium tests | Auto-detected |
 | `EMAO_BROWSER_HEADED` | Set to `1` to run Firefox regression tests with a visible window | `0` (headless) |
 

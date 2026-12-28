@@ -141,7 +141,7 @@ For `ADAPTER_UNRESPONSIVE`, check the window, frozen tabs and native dialogs. If
 
 | Symptom | What to check |
 | --- | --- |
-| The connector cannot find the host | Run `.\scripts\install-native.ps1` in the current checkout, reload the extension and click **Detect again**. Older hosts may lack `mcpConfig`. |
+| The connector cannot find the host | Re-run the installer in the current checkout (Windows: `.\scripts\install-native.ps1`; Linux: `node scripts/install-native.mjs`), reload the extension and click **Detect again**. Older hosts may lack `mcpConfig`. |
 | The server fails to start | Check Node.js, the script path and dependencies. Run `node bin/emao-browser.mjs browsers` in the repository root. |
 | The tool exists but `browsers` is empty | Check the browser and extension connection. Verify that both sides use the same state directory. `--state-dir` overrides `EMAO_BROWSER_STATE_DIR`. |
 | Browser access works but chat history is missing | Connect through the ACP proxy with the same agent, working directory and Mori session ID to share a conversation. |

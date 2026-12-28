@@ -140,7 +140,7 @@ Automatic tab groups are scoped by window, `cookieStoreId` and `sessionId`. Pinn
 
 - **Uploads**: Callers pass absolute local paths. The broker validates files and sends payload data. Firefox and Camoufox support `input` mode up to 16 MiB; Chromium also supports `cdp` and `drop`.
 - **Screenshots & downloads**: Saved with exclusive file creation so existing files are never silently overwritten.
-- **Clipboard**: Firefox accesses the Windows clipboard through Native Messaging; Camoufox uses its companion runtime; Chromium uses its clipboard bridge. Responses report `clipboardScope: "system"`.
+- **Clipboard**: Firefox reads and writes the system clipboard through Native Messaging (PowerShell on Windows; on Linux it probes Wayland `wl-copy`/`wl-paste`, then `xclip`, then `xsel`); Camoufox uses its companion runtime; Chromium uses its clipboard bridge. Responses report `clipboardScope: "system"`.
 - **Spend guard**: The broker runs `inspect_target` in the same queue before `click`, issuing a 60-second single-use `confirmId` bound to session, browser, page, target parameters, and inspected element metadata.
 
 ## Pause Control
