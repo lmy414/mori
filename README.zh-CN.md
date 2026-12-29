@@ -68,15 +68,27 @@ Broker 只监听 `127.0.0.1`，所有本地连接需要随机令牌，并校验 
 
 ### 1. 环境准备
 
-- Windows 10 或 Windows 11
+- Windows 10 或 Windows 11，或带 X11/Wayland 会话的 Linux
 - Node.js 22.19.0 或更新版本
 - Python 3.11 或更新版本（仅使用 Camoufox 时需要）
+- Linux 下需要 `xclip`、`xsel` 或 `wl-clipboard` 之一作为剪贴板工具
 
 ### 2. 安装依赖并构建扩展
 
 以下步骤适用于源码。已有 `mori-host-0.5.0.tgz` 时，可按[本机服务包安装步骤](docs/installation.md#使用本机服务包)跳过构建。
 
+Windows PowerShell：
+
 ```powershell
+git clone https://github.com/lmy414/mori.git
+cd mori
+npm ci
+npm run build
+```
+
+Linux（Bash）：
+
+```bash
 git clone https://github.com/lmy414/mori.git
 cd mori
 npm ci
@@ -87,11 +99,19 @@ npm run build
 
 ### 3. 注册本机 Native Messaging 宿主
 
+Windows PowerShell：
+
 ```powershell
 .\scripts\install-native.ps1
 ```
 
-脚本会为当前 Windows 用户的 Chrome、Edge、Chromium 和 Mozilla 注册 `com.emaostudio.browser`，并在本地 `.state/runtime.json` 中保存检测到的运行时路径。如需指定 Firefox 或 Camoufox 虚拟环境的 Python 路径，可追加 `-Firefox` 或 `-Python` 参数，详见[安装与配置指南](docs/installation.md)。
+Linux（Bash）：
+
+```bash
+node scripts/install-native.mjs
+```
+
+脚本会为当前用户的 Chrome、Edge、Chromium 和 Mozilla 注册 `com.emaostudio.browser`（Windows 写入 `HKCU`，Linux 写入检测到的浏览器用户级配置目录），并在本地 `.state/runtime.json` 中保存检测到的运行时路径。如需指定 Firefox 或 Camoufox 虚拟环境的 Python 路径，可追加 `-Firefox`/`-Python`（Linux 为 `--firefox`/`--python`）参数，详见[安装与配置指南](docs/installation.md)。
 
 ### 4. 加载浏览器扩展
 

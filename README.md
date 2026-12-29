@@ -68,15 +68,27 @@ The broker binds strictly to `127.0.0.1`, authenticates every local HTTP and Web
 
 ### 1. Prerequisites
 
-- Windows 10 or Windows 11
+- Windows 10 or Windows 11, or Linux with an X11/Wayland session
 - Node.js 22.19.0 or later
 - Python 3.11 or later (only required for Camoufox)
+- On Linux, one clipboard tool: `xclip`, `xsel`, or `wl-clipboard`
 
 ### 2. Install and Build
 
 These steps use the source checkout. If you already have `mori-host-0.5.0.tgz`, [install the host package](docs/en/installation.md#use-the-host-package) to skip the build.
 
+Windows PowerShell:
+
 ```powershell
+git clone https://github.com/lmy414/mori.git
+cd mori
+npm ci
+npm run build
+```
+
+Linux (Bash):
+
+```bash
 git clone https://github.com/lmy414/mori.git
 cd mori
 npm ci
@@ -87,11 +99,19 @@ npm run build
 
 ### 3. Register the Native Messaging Host
 
+Windows PowerShell:
+
 ```powershell
 .\scripts\install-native.ps1
 ```
 
-This registers `com.emaostudio.browser` under `HKCU` for Chrome, Edge, Chromium, and Mozilla, and stores detected runtime paths in `.state/runtime.json`. Pass `-Firefox` or `-Python` to specify custom paths. See the [Installation Guide](docs/en/installation.md) for details.
+Linux (Bash):
+
+```bash
+node scripts/install-native.mjs
+```
+
+This registers `com.emaostudio.browser` for the current user — under `HKCU` on Windows, and under each detected browser's user-level config directory on Linux — and stores detected runtime paths in `.state/runtime.json`. Pass `-Firefox`/`-Python` (Linux: `--firefox`/`--python`) to specify custom paths. See the [Installation Guide](docs/en/installation.md) for details.
 
 ### 4. Load the Browser Extension
 

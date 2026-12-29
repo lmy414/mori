@@ -140,7 +140,7 @@ Broker 为每个 `browserId` 维护独立的串行队列，保证同一浏览器
 
 - **上传**：客户端提交本地绝对路径，Broker 检查文件后传递数据。Firefox 和 Camoufox 仅支持 `input` 模式，大小上限 16 MiB；Chromium 额外支持 `cdp` 和 `drop`。
 - **截图与下载**：Broker 以独占写入方式保存截图和下载副本，目标路径已存在时报错，避免静默覆盖。
-- **剪贴板**：Firefox 通过 Native Messaging 调用宿主读写 Windows 系统剪贴板；Camoufox 由伴生服务操作；Chromium 在页面上下文或剪贴板通道完成。回执标记 `clipboardScope: "system"`。
+- **剪贴板**：Firefox 通过 Native Messaging 调用宿主读写系统剪贴板（Windows 使用 PowerShell，Linux 依次探测 Wayland 的 `wl-copy`/`wl-paste`、`xclip`、`xsel`）；Camoufox 由伴生服务操作；Chromium 在页面上下文或剪贴板通道完成。回执标记 `clipboardScope: "system"`。
 - **花费确认**：Broker 在同一队列内先执行 `inspect_target` 获取元素名称，命中花费规则或 `spend: true` 时签发 60 秒单次 `confirmId`，绑定会话、浏览器、页面、目标参数和检查快照。
 
 ## 暂停控制

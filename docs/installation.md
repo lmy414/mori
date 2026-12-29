@@ -10,10 +10,21 @@ Mori 需要本机服务和浏览器扩展。两者装好后，就可以[连接�
 
 在原仓库目录中更新源码，保留浏览器中已安装的扩展和原配置。若 `origin` 仍指向旧仓库，可运行 `git remote set-url origin https://github.com/lmy414/mori.git`。待浏览器任务结束后，在新版源码目录运行以下命令。
 
+Windows PowerShell：
+
 ```powershell
 npm ci
 npm run build
 .\scripts\install-native.ps1
+node bin/emao-browser.mjs restart
+```
+
+Linux（Bash）：
+
+```bash
+npm ci
+npm run build
+node scripts/install-native.mjs
 node bin/emao-browser.mjs restart
 ```
 
@@ -29,8 +40,9 @@ node bin/emao-browser.mjs restart
 
 ## 环境要求
 
-- 操作系统：Windows 10 或 Windows 11
+- 操作系统：Windows 10 或 Windows 11；Linux（需要 X11 或 Wayland 会话）
 - Node.js：22.19.0 或更新版本
+- Linux 剪贴板工具（`clipboard_read` / `clipboard_write` 需要）：`xclip`、`xsel` 或 `wl-clipboard` 任选其一
 - 浏览器（任选其一或多个）：
   - Chrome 或 Microsoft Edge
   - Firefox 128 或更新版本（推荐 139 及以上以支持原生标签分组）
@@ -38,7 +50,9 @@ node bin/emao-browser.mjs restart
 
 ## 使用本机服务包
 
-`mori-host-0.5.0.tgz` 包含三个扩展目录。在安装包所在目录打开 PowerShell，解压到新的固定目录并安装运行依赖。以下命令以 `mori-host` 为例。完成后直接[注册本机宿主](#注册本机-native-messaging-宿主)，后续命令都在解压后的目录运行。
+`mori-host-0.5.0.tgz` 包含三个扩展目录。在安装包所在目录打开终端，解压到新的固定目录并安装运行依赖。以下命令以 `mori-host` 为例。完成后直接[注册本机宿主](#注册本机-native-messaging-宿主)，后续命令都在解压后的目录运行。
+
+Windows PowerShell：
 
 ```powershell
 New-Item -ItemType Directory -Path mori-host
@@ -47,11 +61,31 @@ Set-Location mori-host
 npm install --omit=dev
 ```
 
+Linux（Bash）：
+
+```bash
+mkdir -p mori-host
+tar -xzf mori-host-0.5.0.tgz -C mori-host --strip-components 1
+cd mori-host
+npm install --omit=dev
+```
+
 ## 获取源码与构建
 
 从源码安装时，克隆仓库并构建扩展。请使用同一版本的本机服务和扩展。当前源码中的功能可能早于 GitHub 发布版提供。
 
+Windows PowerShell：
+
 ```powershell
+git clone https://github.com/lmy414/mori.git
+cd mori
+npm ci
+npm run build
+```
+
+Linux（Bash）：
+
+```bash
 git clone https://github.com/lmy414/mori.git
 cd mori
 npm ci
@@ -62,19 +96,31 @@ npm run build
 
 ## 注册本机 Native Messaging 宿主
 
-扩展通过本机 Native Messaging 宿主 `com.emaostudio.browser` 启动或发现 Broker。在仓库根目录运行：
+扩展通过本机 Native Messaging 宿主 `com.emaostudio.browser` 启动或发现 Broker。在仓库根目录运行对应平台的脚本。
+
+Windows PowerShell：
 
 ```powershell
 .\scripts\install-native.ps1
 ```
 
-脚本会执行以下操作：
+Linux（Bash）：
+
+```bash
+node scripts/install-native.mjs
+```
+
+两个脚本都会执行以下操作：
 
 1. 在 `.state/native/` 生成宿主启动脚本与 Chromium、Firefox 清单文件。
-2. 为当前用户的 `HKCU` 注册表写入 Chrome、Edge、Chromium 和 Mozilla 的 `NativeMessagingHosts\com.emaostudio.browser` 键。
+2. 为当前用户注册 `com.emaostudio.browser`：Windows 写入 `HKCU` 注册表的 `NativeMessagingHosts\com.emaostudio.browser` 键；Linux 写入检测到的浏览器配置目录下的 `NativeMessagingHosts/com.emaostudio.browser.json`（Chromium）或 `~/.mozilla/native-messaging-hosts/com.emaostudio.browser.json`（Firefox）。
 3. 将检测到的 Node.js、Firefox 和 Python 路径记录到本机 `.state/runtime.json`（该目录已被 `.gitignore` 忽略，不进入仓库）。
 
+Linux 注册只覆盖当前用户、且只写入检测到的浏览器配置目录，不需要 root 权限。若某个浏览器尚未安装，脚本会跳过它，不会创建无关的配置目录。
+
 如果需要手动指定非默认路径的 Firefox 或 Camoufox Python 环境，传入参数即可：
+
+Windows PowerShell：
 
 ```powershell
 .\scripts\install-native.ps1 `
@@ -82,7 +128,13 @@ npm run build
   -Python "<path-to-venv>/Scripts/python.exe"
 ```
 
-再次运行 `install-native.ps1` 时，省略 `-Firefox` 或 `-Python` 会保留 `.state/runtime.json` 中已有的有效路径，不会清空已有配置。
+Linux（Bash）：
+
+```bash
+node scripts/install-native.mjs --firefox "<path-to-firefox>" --python "<path-to-python>"
+```
+
+再次运行安装脚本时，省略 `-Firefox`、`-Python`（Linux 为 `--firefox`、`--python`）会保留 `.state/runtime.json` 中已有的有效路径，不会清空已有配置。
 
 ## 浏览器安装步骤
 
@@ -95,7 +147,7 @@ npm run build
 1. 打开 `chrome://extensions`（Chrome）或 `edge://extensions`（Edge）。
 2. 开启右上角的“开发人员模式”。
 3. 点击“加载解压缩的扩展”，选择仓库内的 `adapters/chromium/extension` 目录。
-4. 扩展清单内置固定公钥，加载后会得到固定的扩展 ID，与 `install-native.ps1` 写入的 `allowed_origins` 自动匹配。
+4. 扩展清单内置固定公钥，加载后会得到固定的扩展 ID，与安装脚本写入的 `allowed_origins` 自动匹配。
 5. 后续拉取更新并重新执行 `npm run build` 后，在扩展列表页点击 Mori 的刷新按钮即可生效。
 
 单击工具栏的 Mori 图标（黑底白色 M）打开侧栏。点击右上角的设置按钮，在“连接与诊断”中核对连接状态和版本。
@@ -161,8 +213,16 @@ python -m venv "<path-to-camoufox-venv>"
 
 3. 记录 Python 路径，也可以设置 `EMAO_BROWSER_PYTHON`。
 
+Windows PowerShell：
+
 ```powershell
 .\scripts\install-native.ps1 -Python "<path-to-camoufox-venv>/Scripts/python.exe"
+```
+
+Linux（Bash）：
+
+```bash
+node scripts/install-native.mjs --python "<path-to-camoufox-venv>/bin/python"
 ```
 
 4. 启动 Camoufox 工作区。
@@ -235,8 +295,8 @@ MCP 进程和浏览器扩展必须使用同一个状态目录，才能连接到�
 | `EMAO_BROWSER_AGENT_REGISTRY_URL` | 覆盖 ACP 注册表地址 | 官方 ACP Registry |
 | `EMAO_BROWSER_NPX_CLI` | 指定 npm 安装目录中的 `npx-cli.js` | 自动查找 |
 | `EMAO_BROWSER_DEFAULT_BROWSER` | 设置 MCP 会话启动时默认绑定的 `browserId` | 空（未绑定） |
-| `EMAO_BROWSER_PYTHON` | 指定 Camoufox 所需的 `python.exe` 路径 | 读取 `.state/runtime.json` |
-| `EMAO_BROWSER_FIREFOX` | 指定 Firefox 回归测试使用的 `firefox.exe` 路径 | 读取 `.state/runtime.json` 或自动探测 |
+| `EMAO_BROWSER_PYTHON` | 指定 Camoufox 所需的 Python 可执行文件路径 | 读取 `.state/runtime.json` |
+| `EMAO_BROWSER_FIREFOX` | 指定 Firefox 回归测试使用的 Firefox 可执行文件路径 | 读取 `.state/runtime.json` 或自动探测 |
 | `EMAO_BROWSER_CHROME` | 指定 Chromium 回归测试使用的 Chrome 或 Edge 路径 | 自动探测系统安装路径 |
 | `EMAO_BROWSER_HEADED` | 设为 `1` 时以可见窗口运行 Firefox 回归测试 | `0`（无头模式） |
 

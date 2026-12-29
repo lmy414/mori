@@ -170,7 +170,7 @@ Chromium 返回 `features.sequences: 1` 时，已知多个字段及后续动作�
 
 | 现象 | 处理方法 |
 | --- | --- |
-| 连接器无法读取路径 | 在当前仓库重新运行 `.\scripts\install-native.ps1`，重新加载扩展，点击“重新检测”。旧版本机服务可能不支持 `mcpConfig`。 |
+| 连接器无法读取路径 | 在当前仓库重新运行安装脚本（Windows： `.\scripts\install-native.ps1`；Linux： `node scripts/install-native.mjs`），重新加载扩展，点击“重新检测”。旧版本机服务可能不支持 `mcpConfig`。 |
 | 服务启动失败 | 检查 Node.js 版本、脚本路径和依赖。在仓库根目录运行 `node bin/emao-browser.mjs browsers`，核对安装位置。 |
 | 有工具，但 `browsers` 返回空列表 | 检查浏览器是否运行、扩展是否连接。核对启动参数中的 `--state-dir`，它优先于 `EMAO_BROWSER_STATE_DIR`。 |
 | 能看到网页，却找不到聊天记录 | MCP 提供浏览器操作。需要共享对话时，使用相同 Agent、工作目录和 Mori 会话 ID 连接 ACP 代理。 |

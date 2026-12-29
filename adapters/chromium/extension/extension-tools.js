@@ -14,7 +14,7 @@ var background_en_default = {
   "\u65E0\u6CD5\u6253\u5F00 Agent \u4FA7\u680F\uFF1A{0}": "Cannot open agent sidebar: {0}",
   "\u65E0\u6CD5\u6253\u5F00\u8BBE\u7F6E\uFF1A{0}": "Cannot open settings: {0}",
   "\u5207\u6362\u6682\u505C\u5931\u8D25\uFF1A{0}": "Could not change pause state: {0}",
-  "\u672C\u5730\u8FDE\u63A5\u672A\u5B89\u88C5\uFF1A{0}\u3002\u8BF7\u8FD0\u884C scripts/install-native.ps1\u3002": "Local connection not installed: {0}. Run scripts/install-native.ps1.",
+  "\u672C\u5730\u8FDE\u63A5\u672A\u5B89\u88C5\uFF1A{0}\u3002\u8BF7\u8FD0\u884C {1}\u3002": "Local connection not installed: {0}. Run {1}.",
   "\u65E0\u6548\u8FDE\u63A5\u914D\u7F6E": "Invalid connection settings",
   "\u6D4F\u89C8\u5668\u670D\u52A1\u8FDE\u63A5\u4E2D\u65AD": "Browser service disconnected",
   "\u6D4F\u89C8\u5668\u6807\u8BC6\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002": "Browser identity is not ready. Try again shortly.",

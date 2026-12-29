@@ -16,6 +16,9 @@ function traceLatency(stage, details = {}) {
   globalThis.__EMAO_LATENCY_DIAGNOSTICS__?.push({ stage, at: performance.now(), ...details });
 }
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
+// Native Messaging hosts are registered per platform: HKCU on Windows, the
+// user-level NativeMessagingHosts directory on Linux.
+const installCommand = /Windows|Win32|Win64/.test(navigator.userAgent) ? 'scripts/install-native.ps1' : 'scripts/install-native.mjs';
 const metadata = { bridgeRevision, extensionId: chrome.runtime.id, adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
 const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter, waitForBrowser);
 const settingsStore = createSettingsStore(chrome, adapter);
@@ -139,7 +142,7 @@ async function connect() {
     await chrome.storage.local.set({ browserId });
     let endpoint;
     try { const r = await chrome.runtime.sendNativeMessage('com.emaostudio.browser', { action: 'endpoint' }); if (!r.ok) throw Error(r.error); endpoint = r; }
-    catch (e) { if (!stored.endpoint) throw Error(tr('本地连接未安装：{0}。请运行 scripts/install-native.ps1。', e.message)); endpoint = stored.endpoint; }
+    catch (e) { if (!stored.endpoint) throw Error(tr('本地连接未安装：{0}。请运行 {1}。', e.message, installCommand)); endpoint = stored.endpoint; }
     if (!Number.isInteger(endpoint.port) || !/^[a-f0-9]{64}$/.test(endpoint.token)) throw Error(tr('无效连接配置'));
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/ws/browser?token=${endpoint.token}`); socket = ws;
     const timeout = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 8000);

@@ -28,6 +28,7 @@ mori/
 │   ├── operations.mjs          # Receipts and duplicate submission protection
 │   ├── plan.mjs, program.mjs   # Local plan validation and execution
 │   ├── sequence.mjs            # Action sequences and result verification
+│   ├── clipboard.mjs           # Cross-platform system clipboard (Windows PowerShell, Linux xclip/xsel/wl-clipboard)
 │   ├── client.mjs              # Broker discovery, auto-launch, and HTTP client
 │   ├── connection.mjs          # /ws/client inventory subscriber with reconnect
 │   ├── files.mjs               # File validation, MIME detection, and no-overwrite writes
@@ -41,6 +42,7 @@ mori/
 ├── scripts/
 │   ├── build.mjs               # esbuild bundler generating Firefox and Camoufox extension directories
 │   ├── install-native.ps1      # Windows Native Messaging registration and local runtime config
+│   ├── install-native.mjs      # Linux per-user Native Messaging registration and runtime config
 │   ├── sign-firefox.mjs        # AMO source archive, build notes and signing submission
 │   └── package.mjs             # web-ext lint/build, npm pack, and SHA-256 manifest generator
 ├── tests/                      # Unit tests, startup checks, and real-browser regressions
@@ -136,7 +138,7 @@ To submit to the public store, run `npm run sign:firefox -- --channel=listed`. C
 
 ## Troubleshooting
 
-- **Extension stays disconnected**: Confirm `.\scripts\install-native.ps1` succeeded, reload the extension in the browser, verify `EMAO_BROWSER_STATE_DIR` matches between browser and client, or run `node bin/emao-browser.mjs serve` to inspect broker errors.
+- **Extension stays disconnected**: Confirm the installer succeeded (Windows: `.\scripts\install-native.ps1`; Linux: `node scripts/install-native.mjs`), reload the extension in the browser, verify `EMAO_BROWSER_STATE_DIR` matches between browser and client, or run `node bin/emao-browser.mjs serve` to inspect broker errors.
 - **Firefox blocks unsigned XPI**: Release Firefox requires signed add-ons. Use Firefox Developer Edition or Nightly with `xpinstall.signatures.required = false` for local development, or sign via AMO.
-- **Camoufox reports missing Python path**: Run `.\scripts\install-native.ps1 -Python "<path-to-venv>/Scripts/python.exe"` or set `EMAO_BROWSER_PYTHON`.
+- **Camoufox reports missing Python path**: Windows: `.\scripts\install-native.ps1 -Python "<path-to-venv>/Scripts/python.exe"`; Linux: `node scripts/install-native.mjs --python "<path-to-venv>/bin/python"`. Or set `EMAO_BROWSER_PYTHON`.
 - **`STALE_REF` or `STALE_TARGET` errors**: The page navigated, re-rendered, or changed semantics since the last snapshot. Call `snapshot` or `find` again and retry with the fresh `ref` and `revision`.

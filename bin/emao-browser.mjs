@@ -32,7 +32,7 @@ try {
   } else if (command === 'camoufox') {
     const runtime = await fs.readFile(path.join(ROOT, '.state/runtime.json'), 'utf8').then(JSON.parse).catch(() => ({}));
     const python = process.env.EMAO_BROWSER_PYTHON || runtime.python;
-    if (!python) throw Error('未配置 Camoufox 的 Python 路径。请设置 EMAO_BROWSER_PYTHON，或运行 .\\scripts\\install-native.ps1 -Python <python.exe 路径>。');
+    if (!python) throw Error(`未配置 Camoufox 的 Python 路径。请设置 EMAO_BROWSER_PYTHON，或运行 ${process.platform === 'win32' ? '.\\scripts\\install-native.ps1 -Python <python.exe 路径>' : 'scripts/install-native.mjs --python <python 路径>'}。`);
     const child=spawn(python,['-u',path.join(CAMOUFOX,'workspace_browser.py'),...argv],{cwd:CAMOUFOX,windowsHide:true,stdio:'inherit',env:{...process.env,PYTHONUTF8:'1'}});
     child.on('exit',code=>{process.exitCode=code??1;});child.on('error',e=>{console.error(e.message);process.exitCode=1;});
   } else if (command === 'serve') {

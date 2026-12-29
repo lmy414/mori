@@ -28,6 +28,7 @@ mori/
 │   ├── operations.mjs          # 操作回执与重复提交保护
 │   ├── plan.mjs、program.mjs   # 本机计划校验与执行
 │   ├── sequence.mjs            # 连续动作与结果验证
+│   ├── clipboard.mjs           # 跨平台系统剪贴板读写（Windows PowerShell、Linux xclip/xsel/wl-clipboard）
 │   ├── client.mjs              # Broker 发现、自动拉起与 HTTP 调用封装
 │   ├── connection.mjs          # /ws/client 订阅客户端与重连管理
 │   ├── files.mjs               # 本地文件校验、MIME 识别与防覆盖写入
@@ -41,6 +42,7 @@ mori/
 ├── scripts/
 │   ├── build.mjs               # esbuild 打包共享模块并生成 firefox / camoufox 扩展目录
 │   ├── install-native.ps1      # Windows Native Messaging 注册与本机运行时记录
+│   ├── install-native.mjs      # Linux 用户级 Native Messaging 注册与本机运行时记录
 │   ├── sign-firefox.mjs        # AMO 源码归档、审核说明与签名提交
 │   └── package.mjs             # web-ext 校验与打包、npm pack 和 SHA-256 清单生成
 ├── tests/                      # 单元测试、启动测试与三端真实浏览器回归测试
@@ -146,7 +148,7 @@ npm run sign:firefox  # 默认提交到 unlisted 通道并自动上传源码归�
 
 **（1）“连接与诊断”一直显示“未连接”**
 
-- 确认已运行 `.\scripts\install-native.ps1`，且目标浏览器（Chrome / Edge / Firefox）已重新加载扩展。
+- 确认已运行安装脚本（Windows： `.\scripts\install-native.ps1`；Linux： `node scripts/install-native.mjs`），且目标浏览器（Chrome / Edge / Firefox）已重新加载扩展。
 - 检查浏览器与终端是否使用了相同的 `EMAO_BROWSER_STATE_DIR`。
 - 在终端运行 `node bin/emao-browser.mjs serve` 查看 Broker 是否存在端口或权限报错。
 
@@ -156,7 +158,7 @@ npm run sign:firefox  # 默认提交到 unlisted 通道并自动上传源码归�
 
 **（3）Camoufox 启动提示未配置 Python 路径**
 
-- 运行 `.\scripts\install-native.ps1 -Python "<path-to-venv>/Scripts/python.exe"`，或设置环境变量 `EMAO_BROWSER_PYTHON`。
+- Windows：运行 `.\scripts\install-native.ps1 -Python "<path-to-venv>/Scripts/python.exe"`；Linux：运行 `node scripts/install-native.mjs --python "<path-to-venv>/bin/python"`。也可以设置环境变量 `EMAO_BROWSER_PYTHON`。
 
 **（4）操作返回 `STALE_REF` 或 `STALE_TARGET`**
 

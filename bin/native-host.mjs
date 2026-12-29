@@ -1,5 +1,5 @@
 import { ensureBroker } from '../lib/client.mjs';
-import { spawnSync } from 'node:child_process';
+import { readClipboard, writeClipboard } from '../lib/clipboard.mjs';
 import fs from 'node:fs/promises';
 let buffer = Buffer.alloc(0);
 const controller = process.env.EMAO_BROWSER_CONTROLLER;
@@ -18,13 +18,9 @@ process.stdin.on('data', async chunk => {
         result = await manageAgents(m);
       }
       else if (m.action === 'runtime') result = controller ? { ok: true, ...JSON.parse(await fs.readFile(controller, 'utf8')) } : { ok: false, legacy: true };
-      else if (['clipboard_read','clipboard_write'].includes(m.action)) {
-        const read = m.action === 'clipboard_read';
-        const command = '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);' + (read ? '$v=Get-Clipboard -Raw;[Console]::Write($v)' : '$v=[Console]::In.ReadToEnd();Set-Clipboard -Value $v');
-        const r = spawnSync('powershell.exe', ['-NoProfile','-NonInteractive','-Command',command], { input: read ? undefined : String(m.text || ''), encoding: 'utf8', windowsHide: true, timeout: 10000 });
-        if (r.status !== 0) throw Error('系统剪贴板操作失败');
-        result = { ok: true, ...(read ? { text: r.stdout } : { characters: String(m.text || '').length }) };
-      } else throw Error('未知请求');
+      else if (m.action === 'clipboard_read') result = { ok: true, text: readClipboard() };
+      else if (m.action === 'clipboard_write') result = { ok: true, characters: writeClipboard(m.text) };
+      else throw Error('未知请求');
     }
     catch (e) { result = { ok: false, error: e.message }; }
     const body = Buffer.from(JSON.stringify(result)), header = Buffer.alloc(4); header.writeUInt32LE(body.length); process.stdout.write(Buffer.concat([header, body]));
