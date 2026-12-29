@@ -57,7 +57,7 @@ test('installNative registers only browsers present in the user profile', async 
   // POSIX mode bits are only meaningful on POSIX; Windows chmod only tracks
   // the read/write/execute flag and reports a different mask.
   if (process.platform === 'linux') assert.equal((await fs.stat(launcher)).mode & 0o777, 0o755);
-  assert.ok((await fs.readFile(launcher, 'utf8')).includes(`${path.join(root, 'bin')}/native-host.mjs`));
+  assert.ok((await fs.readFile(launcher, 'utf8')).includes(path.join(root, 'bin', 'native-host.mjs')));
 
   for (const [directory, expected] of [
     ['.config/microsoft-edge/NativeMessagingHosts', chromiumManifest({ extensionId: KNOWN_EXTENSION_ID, launcher })],

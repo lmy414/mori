@@ -85,8 +85,8 @@ test('linux picks wayland, xclip or xsel and reports when none exists', async ()
   assert.equal(clipboardBackend({ ...xsel.env }, 'linux').kind, 'xsel');
   assert.equal(clipboardBackend({ PATH: '' }, 'linux'), null);
   // A Wayland session missing wl-paste must fall back to the X11 helpers.
-  assert.equal(clipboardBackend({ ...partial.env, WAYLAND_DISPLAY: 'wayland-0', PATH: `${partial.dir}:${xclip.dir}` }, 'linux').kind, 'xclip');
-  assert.equal(clipboardBackend({ ...xsel.env, PATH: `${xclip.dir}:${xsel.dir}` }, 'linux').kind, 'xclip');
+  assert.equal(clipboardBackend({ ...partial.env, WAYLAND_DISPLAY: 'wayland-0', PATH: [partial.dir, xclip.dir].join(path.delimiter) }, 'linux').kind, 'xclip');
+  assert.equal(clipboardBackend({ ...xsel.env, PATH: [xclip.dir, xsel.dir].join(path.delimiter) }, 'linux').kind, 'xclip');
 });
 
 test('linux clipboard round-trips unicode, newlines and empty text through xclip', async t => {

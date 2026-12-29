@@ -42,7 +42,7 @@ export function firefoxManifest({ launcher }) {
 }
 
 export function findExecutable(env, name) {
-  for (const directory of String(env.PATH || '').split(':')) {
+  for (const directory of String(env.PATH || '').split(path.delimiter)) {
     if (!directory) continue;
     try {
       if (statSync(`${directory}/${name}`).isFile()) return `${directory}/${name}`;
